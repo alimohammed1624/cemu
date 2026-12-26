@@ -7,7 +7,6 @@ the driver's libraries. Nothing here needs root, and nothing is changed.
 import glob
 import os
 import re
-import stat
 import struct
 from dataclasses import dataclass, field
 
@@ -283,13 +282,6 @@ def parse_acl(raw):
             elif tag == 0x08:
                 found["groups"].add(who)
     return found
-
-
-def is_device(path):
-    try:
-        return stat.S_ISCHR(os.stat(path).st_mode)
-    except OSError:
-        return False
 
 
 def _file(folder, name):

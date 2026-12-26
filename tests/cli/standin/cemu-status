@@ -1,5 +1,5 @@
 #!/bin/bash
-node=$(ls /dev/dri/renderD* 2>/dev/null | head -n 1)
+node=$(compgen -G "/dev/dri/renderD*" | head -n 1)
 name=$(vulkaninfo --summary 2>/dev/null | sed -n 's/^\s*deviceName\s*= //p' | head -n 1)
 jq -n --arg node "$node" --arg name "$name" --arg url "$(cemu-url)" \
   --argjson ready "$([ -e /run/cemu/ready ] && echo true || echo false)" \

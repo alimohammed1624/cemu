@@ -86,7 +86,9 @@ def get_image(engine, args):
                                 f"you can build: {have}" if have
                                 else "--build works from a checkout of cemu's repository", 2)
             say(f"Building {ref}; the first time takes a while...")
-            if engine.show("build", "--tag", ref, "--file", file,
+            # Podman's own format has no room for the image's health check.
+            options = ["--format", "docker"] if engine.name == "podman" else []
+            if engine.show("build", *options, "--tag", ref, "--file", file,
                            os.path.join(CHECKOUT, "images")):
                 raise CemuError(f"building {ref} failed", "the reason is above")
             return ref
