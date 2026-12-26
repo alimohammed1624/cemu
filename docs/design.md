@@ -41,3 +41,44 @@ only makes that comfortable.
 | label `io.github.alimohammed1624.cemu` | `machine` on containers made by the command line |
 
 Image names: `ghcr.io/alimohammed1624/cemu:<distro>`, with `latest` for the default one.
+
+## What the command line does
+
+`cemu` (Python 3.10+, standard library only) turns options into an argument
+list for Podman or Docker. It keeps no database: a machine is a container with
+the label above, and its choices are a second label,
+`io.github.alimohammed1624.cemu.plan` (JSON, never a secret). It acts only on
+containers and volumes that carry the label.
+
+| Thing | Name |
+| --- | --- |
+| Machine `work` | Container `cemu-work`, host name `work` |
+| Its files | Volume `cemu-work-home` on `/home`, label value `home` |
+| Its page | A free port from 7443 on `127.0.0.1`, to 7443 inside |
+
+What it relies on in the image, beyond the tables above:
+
+- **Ids.** Rootless Podman gets `--userns=keep-id:uid=1000,gid=1000 --user 0`.
+  Docker gets `CEMU_UID` and `CEMU_GID` with the host user's ids.
+- **GPU nodes that only a group may open.** Docker gets `--group-add` with the
+  number of the node's group. Rootless Podman gets `--group-add keep-groups`,
+  which works only as long as nothing calls `setgroups`; the image must start
+  the desktop with those groups kept.
+- **Addresses.** `cemu-url` may answer with the port inside the container. The
+  command line puts the host's address and port in its place, and keeps the
+  path and access code.
+- **Tailscale.** The key is copied into the created container as
+  `/etc/cemu/ts-authkey` (root, mode 600) through standard input, so it is in no
+  argument, environment variable or host file. The image should delete it after
+  the first login, and must not need it again.
+- **The desktop user** is the one with the id `CEMU_UID`. `cemu run` and `cemu
+  enter` use its login shell and home from `/etc/passwd`.
+- **The GPU check** uses `vulkaninfo` and, when present, `vainfo`.
+
+Autostart is a restart policy on Docker. On Podman it is a small systemd user
+unit that starts the existing container, not a Quadlet file: Quadlet makes a new
+container at each start, which would lose what was installed outside `/home`.
+
+On hosts that enforce SELinux, a machine with a shared folder, or with a GPU that
+the policy does not allow, runs with `label=disable`. The alternative, relabelling
+the user's own files, would be a change outside the machine.
