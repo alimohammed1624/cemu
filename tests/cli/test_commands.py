@@ -2,6 +2,7 @@ import io
 import json
 import os
 import tarfile
+import time
 import unittest
 from unittest import mock
 
@@ -197,6 +198,17 @@ class CommandTest(CliCase):
             self.assertEqual((code, out), (0, "work\n"))
             self.assertIn("skipping docker", err)
             self.assertIn("docker did not answer", self.cemu("stop", "other")[2])
+
+    def test_a_slow_engine_does_not_hold_up_the_other(self):
+        self.create()
+        with mock.patch.dict(os.environ, FAKE_SLOW="docker"), \
+                mock.patch("cemu_cli.machine.GRACE", 0.1):
+            began = time.monotonic()
+            self.ok("stop", "work")
+            self.assertLess(time.monotonic() - began, 2.5)
+            began = time.monotonic()
+            self.ok("remove", "work", "--yes")          # this one makes sure
+            self.assertGreater(time.monotonic() - began, 2.5)
 
     # -- inside
 

@@ -396,7 +396,7 @@ def cmd_restart(args):
 
 
 def cmd_remove(args):
-    machine = find(args.name, args.engine)
+    machine = find(args.name, args.engine, certain=True)
     engine, volume = machine.engine, machine.plan.volume
     has_volume = (engine.volume_labels(volume) or {}).get(LABEL) == "home"
     say(f"This removes, from {engine.name}:")

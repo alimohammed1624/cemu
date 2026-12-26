@@ -1,11 +1,11 @@
 """One existing machine: find it, ask it things, act on it."""
 import json
+import queue
 import re
 import subprocess
 import sys
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlsplit, urlunsplit
 
 from . import LABEL, CemuError
@@ -13,6 +13,7 @@ from .engine import available
 from .plan import PREFIX, Plan, clean_name, is_local
 
 INSIDE_ENV = ("TERM", "COLORTERM")
+GRACE = 2       # seconds to wait for a second engine, once a machine is found
 
 
 def say(text):
@@ -160,29 +161,43 @@ class Machine:
 skipped = []    # engines that did not answer, so "no machines" is not claimed for them
 
 
-def every(engine=None):
-    """All machines of all engines; an engine that is down is only mentioned."""
+def every(engine=None, name=None):
+    """All machines of all engines; an engine that is down is only mentioned.
+
+    With a name, an engine that is slow to answer is not waited for once the
+    other one has that machine: a stuck Docker must not hold up Podman.
+    """
     skipped.clear()
+    engines = available(engine)
+    answers = queue.Queue()
 
     def ask(candidate):
-        # A busy disk can hold an engine up for long, which is no reason to give up.
-        notice = threading.Timer(5, say, [f"Waiting for {candidate.name}..."])
-        notice.daemon = True
-        notice.start()
         try:
-            return [Machine(candidate, data) for data in candidate.machines()]
+            answers.put((candidate, [Machine(candidate, d) for d in candidate.machines()], None))
         except CemuError as error:
-            if engine:
-                raise
+            answers.put((candidate, [], error))
+
+    for candidate in engines:
+        threading.Thread(target=ask, args=(candidate,), daemon=True).start()
+    found, waiting, told = [], [e.name for e in engines], False
+    while waiting:
+        known = name is not None and any(m.name == name for m in found)
+        try:
+            candidate, machines, error = answers.get(
+                timeout=GRACE if known else None if told else 5)
+        except queue.Empty:
+            if known:
+                break
+            say(f"Waiting for {' and '.join(waiting)}...")
+            told = True
+            continue
+        waiting.remove(candidate.name)
+        found += machines
+        if error and engine:
+            raise error
+        if error:
             skipped.append(candidate.name)
             say(f"cemu: skipping {candidate.name}: {error.message}")
-            return []
-        finally:
-            notice.cancel()
-
-    # Both at once, so that a slow engine does not add to the other's time.
-    with ThreadPoolExecutor(2) as pool:
-        found = [machine for part in pool.map(ask, available(engine)) for machine in part]
     return sorted(found, key=lambda m: (m.name, m.engine.name))
 
 
@@ -193,9 +208,12 @@ def none_yet():
     return CemuError("there are no machines yet", "make one with: cemu create")
 
 
-def find(name=None, engine=None):
-    """The machine with this name, or the only one there is."""
-    machines = every(engine)
+def find(name=None, engine=None, certain=False):
+    """The machine with this name, or the only one there is.
+
+    `certain` waits for every engine, to be sure that the name is not used twice.
+    """
+    machines = every(engine, clean_name(name) if name and not certain else None)
     if name is None:
         if len(machines) == 1:
             return machines[0]

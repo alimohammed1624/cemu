@@ -3,6 +3,7 @@
 import json
 import os
 import sys
+import time
 
 NAME = os.path.basename(sys.argv[0])
 FOLDER = os.environ["FAKE_STATE"]
@@ -48,6 +49,8 @@ def labels(pairs):
     return dict(p.split("=", 1) for p in pairs)
 
 
+if NAME == os.environ.get("FAKE_SLOW") and args[0] == "ps":
+    time.sleep(3)
 broken = os.environ.get("FAKE_BROKEN", "").split(",")
 if NAME in broken:
     fail("Cannot connect to the Docker daemon at unix:///var/run/docker.sock.", 1)
