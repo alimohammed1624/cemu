@@ -70,6 +70,18 @@ class CommandTest(CliCase):
         self.assertIn("--port", err)
         self.assertEqual((self.state()["containers"], self.state()["volumes"]), ({}, {}))
 
+    def test_a_port_taken_meanwhile_is_replaced(self):
+        with mock.patch.dict(os.environ, FAKE_START_FAILS_ONCE="1"):
+            self.create()
+        first, second = [c[c.index("--publish") + 1] for c in self.calls("create")]
+        self.assertNotEqual(first, second)
+        self.assertEqual(len(self.state()["containers"]), 1)
+
+    def test_a_port_the_user_gave_is_not_replaced(self):
+        with mock.patch.dict(os.environ, FAKE_START_FAILS_ONCE="1"):
+            self.assertEqual(self.cemu("create", "work", "--port", "7466")[0], 1)
+        self.assertEqual(len(self.calls("create")), 1)
+
     def test_failed_start_keeps_an_older_home(self):
         self.create()
         self.ok("remove", "work", "--yes")

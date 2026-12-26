@@ -104,6 +104,10 @@ elif action == "cp":
     with open(os.path.join(FOLDER, "cp.tar"), "wb") as handle:
         handle.write(sys.stdin.buffer.read())
 elif action in ("start", "restart", "stop"):
+    if action == "start" and os.environ.get("FAKE_START_FAILS_ONCE") and not state.get("failed"):
+        state["failed"] = True
+        save()
+        fail("Error: rootlessport listen tcp 127.0.0.1:7443: bind: address already in use")
     container(args[-1])[1]["State"]["Status"] = "exited" if action == "stop" else "running"
     save()
 elif action == "update":

@@ -101,9 +101,10 @@ def last_line(text):
     return lines[-1] if lines else ""
 
 
+PORT_HINT = "another program has that port; choose one with --port"
 HINTS = (
     (("address already in use", "port is already allocated", "bind() failed", "Failed to bind"),
-     "another program has that port; choose one with --port"),
+     PORT_HINT),
     (("Cannot connect to the Docker daemon",), "start it: sudo systemctl start docker"),
     (("permission denied while trying to connect",),
      "join the docker group and log in again, or use --engine podman"),

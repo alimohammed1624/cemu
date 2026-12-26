@@ -13,7 +13,7 @@ import tarfile
 from . import (DEFAULT_DISTRO, LABEL, LOCAL_IMAGE, REGISTRY, VERSION, CemuError, autostart,
                completion, doctor, gpucheck)
 from . import plan as planning
-from .engine import engine_error, pick
+from .engine import PORT_HINT, engine_error, pick
 from .gpu import Host
 from .machine import every, find, none_yet, say
 from .plan import KEY_PATH, Plan
@@ -222,16 +222,10 @@ def cmd_create(args):
         engine.run("volume", "create", "--label", f"{LABEL}=home", volume)
     else:
         say(f"Using the home folder kept from an earlier '{name}' ({volume})")
-    created = None
     try:
-        created = engine.run(*plan.create_args()).stdout.split()[-1]
-        if key:
-            engine.run("cp", "-", f"{created}:/etc", input=key_archive(key))
-        engine.run("start", created, timeout=120)
+        start_new(engine, plan, key, retry=args.port is None and plan.port is not None)
     except CemuError:
         # Leave nothing behind that this command has just made.
-        if created:
-            engine.run("rm", "--force", created, check=False)
         if labels is None:
             engine.run("volume", "rm", volume, check=False)
         raise
@@ -244,6 +238,28 @@ def cmd_create(args):
     if args.json:
         return out_json(details(machine, report))
     show_address(machine, args.open)
+
+
+def start_new(engine, plan, key, retry):
+    """Create and start the container, or leave none behind.
+
+    Another program, or another `cemu create`, may take the port between
+    choosing it and starting; a port that cemu chose itself is then replaced.
+    """
+    for attempt in range(5):
+        created = None
+        try:
+            created = engine.run(*plan.create_args()).stdout.split()[-1]
+            if key:
+                engine.run("cp", "-", f"{created}:/etc", input=key_archive(key))
+            engine.run("start", created, timeout=120)
+            return
+        except CemuError as error:
+            if created:
+                engine.run("rm", "--force", created, check=False)
+            if not (retry and created and error.hint == PORT_HINT and attempt < 4):
+                raise
+            plan.port = planning.pick_port(plan.listen, None, {plan.port: "another"})
 
 
 def show_address(machine, browser):
