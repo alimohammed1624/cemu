@@ -54,7 +54,7 @@ containers and volumes that carry the label.
 | --- | --- |
 | Machine `work` | Container `cemu-work`, host name `work` |
 | Its files | Volume `cemu-work-home` on `/home`, label value `home` |
-| Its page | A free port from 7443 on `127.0.0.1`, to 7443 inside |
+| Its page | A free port from 7443 on `127.0.0.1`, TCP and UDP, to 7443 inside |
 
 What it relies on in the image, beyond the tables above:
 
@@ -73,6 +73,8 @@ What it relies on in the image, beyond the tables above:
   the first login, and must not need it again.
 - **The desktop user** is the one with the id `CEMU_UID`. `cemu run` and `cemu
   enter` use its login shell and home from `/etc/passwd`.
+- **Building.** `cemu create --build --distro X` builds `images/X/Containerfile` (or
+  `Dockerfile`) with `images/` as the context, tagged `localhost/cemu:X`.
 - **The GPU check** uses `vulkaninfo` and, when present, `vainfo`.
 
 Autostart is a restart policy on Docker. On Podman it is a small systemd user

@@ -23,7 +23,8 @@ class PlanTest(unittest.TestCase):
         args = self.plan(devices=["/dev/dri/renderD129"], keep_groups=True).create_args()
         self.assertIn("--userns=keep-id:uid=1000,gid=1000", args)
         self.assertEqual(after(args, "--user"), ["0"])
-        self.assertEqual(after(args, "--publish")[0], "127.0.0.1:7450:7443/tcp")
+        self.assertEqual(after(args, "--publish"),
+                         ["127.0.0.1:7450:7443/tcp", "127.0.0.1:7450:7443/udp"])
         self.assertEqual(after(args, "--device"), ["/dev/dri/renderD129"])
         self.assertEqual(after(args, "--group-add"), ["keep-groups"])
         self.assertEqual(args[-1], "localhost/cemu:arch")
@@ -62,7 +63,7 @@ class PlanTest(unittest.TestCase):
     def test_compose(self):
         text = self.plan(env={"GPU": "on"}, share="/srv/$x", cpus="2", memory="4g",
                          devices=["/dev/dri/renderD128"]).compose()
-        for part in ('userns_mode: "keep-id:uid=1000,gid=1000"', '- "127.0.0.1:7450:7443/tcp"',
+        for part in ('userns_mode: "keep-id:uid=1000,gid=1000"', '- "127.0.0.1:7450:7443/udp"',
                      'source: "/srv/$$x"', '- "/dev/dri/renderD128:/dev/dri/renderD128"',
                      'name: "cemu-work-home"', "cpus: 2", 'mem_limit: "4g"'):
             self.assertIn(part, text)

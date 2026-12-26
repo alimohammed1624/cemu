@@ -74,7 +74,8 @@ class Plan:
         """(host address, host port, container port, protocol) to publish."""
         if self.port is None:
             return []
-        return [(self.listen, self.port, CONTAINER_PORT, "tcp")]
+        # TCP carries the page, UDP on the same number the picture and sound.
+        return [(self.listen, self.port, CONTAINER_PORT, protocol) for protocol in ("tcp", "udp")]
 
     def create_args(self):
         """Arguments for `podman create` or `docker create`, image included."""
