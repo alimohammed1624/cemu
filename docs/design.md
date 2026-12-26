@@ -75,8 +75,7 @@ What it relies on in the image, beyond the tables above:
 - **The desktop user** is the one with the id `CEMU_UID`. `cemu run` and `cemu
   enter` go through `cemu-run`, which must keep standard input, the terminal and
   the exit code; the shell is the one in `/etc/passwd`.
-- **Building.** `cemu create --build --distro X` builds `images/X/Containerfile` (or
-  `Dockerfile`) with `images/` as the context, tagged `localhost/cemu:X`.
+- **Building.** `cemu create --build --distro X` builds `images/Containerfile.X` with `images/` as the context, tagged `localhost/cemu:X`.
 - **The GPU check** uses `vulkaninfo` and, when present, `vainfo`.
 
 Autostart is a restart policy on Docker. On Podman it is a small systemd user

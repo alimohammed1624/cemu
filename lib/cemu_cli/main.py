@@ -1,6 +1,7 @@
 """The commands."""
 import argparse
 import getpass
+import glob
 import io
 import json
 import os
@@ -65,20 +66,9 @@ def out_json(value):
 # -- create ------------------------------------------------------------------------
 
 def distros():
-    """Distributions this checkout can build, or none outside a checkout."""
-    folder = os.path.join(CHECKOUT, "images")
-    try:
-        return sorted(d for d in os.listdir(folder) if containerfile(d))
-    except OSError:
-        return []
-
-
-def containerfile(distro):
-    for name in ("Containerfile", "Dockerfile"):
-        path = os.path.join(CHECKOUT, "images", distro, name)
-        if os.path.isfile(path):
-            return path
-    return None
+    """Distributions this checkout can build; none outside a checkout."""
+    files = glob.glob(os.path.join(CHECKOUT, "images", "Containerfile.*"))
+    return sorted(os.path.basename(f).removeprefix("Containerfile.") for f in files)
 
 
 def get_image(engine, args):
@@ -89,10 +79,10 @@ def get_image(engine, args):
         distro = planning.check_word(args.distro or DEFAULT_DISTRO, "distribution")
         ref = f"{LOCAL_IMAGE}:{distro}"
         if args.build:
-            file = containerfile(distro)
-            if not file:
+            file = os.path.join(CHECKOUT, "images", "Containerfile." + distro)
+            if distro not in distros():
                 have = ", ".join(distros())
-                raise CemuError(f"there is no images/{distro} to build here",
+                raise CemuError(f"there is no images/Containerfile.{distro} here",
                                 f"you can build: {have}" if have
                                 else "--build works from a checkout of cemu's repository", 2)
             say(f"Building {ref}; the first time takes a while...")
