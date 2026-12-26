@@ -12,6 +12,8 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"crypto/hmac"
+	"crypto/sha1"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -38,63 +40,109 @@ const (
 	maxAnswer   = 1 << 20
 	maxSessions = 256
 	idle        = 90 * time.Second
-	routeLife   = 12 * time.Hour
+	routeLife   = 2 * time.Minute
 )
 
 // routes remembers which local UDP address belongs to which ICE name.
 type routes struct {
 	sync.Mutex
-	m map[string]route
+	m map[string]*route
 }
 type route struct {
 	addr netip.AddrPort
-	used time.Time
+	pwd  string    // the session's ice-pwd, from TailRemote's answer
+	used time.Time // when it was made, or when its last browser left
+	live int       // browsers connected through it
 }
 
-func (r *routes) add(ufrag string, a netip.AddrPort) {
+func (v *route) expired(now time.Time) bool { return v.live == 0 && now.Sub(v.used) > routeLife }
+
+func (r *routes) add(ufrag, pwd string, a netip.AddrPort) {
 	r.Lock()
 	defer r.Unlock()
 	now := time.Now()
 	for k, v := range r.m {
-		if now.Sub(v.used) > routeLife {
+		if v.expired(now) {
 			delete(r.m, k)
 		}
 	}
-	r.m[ufrag] = route{a, now}
+	r.m[ufrag] = &route{addr: a, pwd: pwd, used: now}
 }
 
-func (r *routes) find(ufrag string) (netip.AddrPort, bool) {
+// open returns the route that a connection check belongs to and marks it as in
+// use. The check must be signed with that session's password, and the session
+// must be new or still in use: TailRemote's port may belong to something else
+// later.
+func (r *routes) open(check []byte) (*route, error) {
+	ufrag, ok := stunUfrag(check)
+	if !ok {
+		return nil, errors.New("not a connection check")
+	}
 	r.Lock()
 	defer r.Unlock()
-	v, ok := r.m[ufrag]
-	if ok {
-		v.used = time.Now()
-		r.m[ufrag] = v
+	v := r.m[ufrag]
+	if v == nil {
+		return nil, errors.New("unknown session")
 	}
-	return v.addr, ok
+	if v.expired(time.Now()) {
+		delete(r.m, ufrag)
+		return nil, errors.New("expired session")
+	}
+	if !stunSigned(check, v.pwd) {
+		return nil, errors.New("wrong signature")
+	}
+	v.live++
+	return v, nil
 }
 
-// stunUfrag returns the server's ICE name from a STUN binding request.
-func stunUfrag(p []byte) (string, bool) {
+func (r *routes) close(v *route) {
+	r.Lock()
+	defer r.Unlock()
+	v.live--
+	v.used = time.Now()
+}
+
+// stunAttr returns the position of an attribute's header and its value.
+func stunAttr(p []byte, want uint16) (int, []byte) {
 	if len(p) < 20 || p[0] != 0 || p[1] != 1 || binary.BigEndian.Uint32(p[4:]) != 0x2112A442 {
-		return "", false
+		return 0, nil
 	}
 	end := 20 + int(binary.BigEndian.Uint16(p[2:]))
 	if end > len(p) {
-		return "", false
+		return 0, nil
 	}
 	for i := 20; i+4 <= end; {
 		kind, n := binary.BigEndian.Uint16(p[i:]), int(binary.BigEndian.Uint16(p[i+2:]))
 		if i+4+n > end {
-			return "", false
+			return 0, nil
 		}
-		if kind == 0x0006 { // USERNAME is "<server>:<browser>"
-			name, _, ok := strings.Cut(string(p[i+4:i+4+n]), ":")
-			return name, ok && name != ""
+		if kind == want {
+			return i, p[i+4 : i+4+n]
 		}
 		i += 4 + (n+3)&^3
 	}
-	return "", false
+	return 0, nil
+}
+
+// stunSigned checks MESSAGE-INTEGRITY (RFC 8489, section 14.5).
+func stunSigned(p []byte, pwd string) bool {
+	at, sum := stunAttr(p, 0x0008)
+	if len(sum) != sha1.Size || pwd == "" {
+		return false
+	}
+	// The signed text ends before the attribute, with a length that includes it.
+	head := append([]byte(nil), p[:at]...)
+	binary.BigEndian.PutUint16(head[2:], uint16(at-20+24))
+	mac := hmac.New(sha1.New, []byte(pwd))
+	mac.Write(head)
+	return hmac.Equal(mac.Sum(nil), sum)
+}
+
+// stunUfrag returns the server's ICE name from a STUN binding request.
+func stunUfrag(p []byte) (string, bool) {
+	_, user := stunAttr(p, 0x0006) // USERNAME is "<server>:<browser>"
+	name, _, ok := strings.Cut(string(user), ":")
+	return name, ok && name != ""
 }
 
 type relay struct {
@@ -104,29 +152,33 @@ type relay struct {
 	advert   string // file with "address port" for tailnet names
 }
 
-func (r *relay) dial(first []byte) (*net.UDPConn, error) {
-	ufrag, ok := stunUfrag(first)
-	if !ok {
-		return nil, errors.New("not a connection check")
-	}
-	to, ok := r.routes.find(ufrag)
-	if !ok {
-		return nil, errors.New("unknown session")
-	}
+// upstream is one browser's own socket towards TailRemote.
+type upstream struct {
+	*net.UDPConn
+	route *route
+}
+
+func (r *relay) dial(first []byte) (*upstream, error) {
 	if r.sessions.Load() >= maxSessions {
 		return nil, errors.New("too many sessions")
 	}
-	c, err := net.DialUDP("udp", nil, net.UDPAddrFromAddrPort(to))
+	v, err := r.routes.open(first)
 	if err != nil {
+		return nil, err
+	}
+	c, err := net.DialUDP("udp", nil, net.UDPAddrFromAddrPort(v.addr))
+	if err != nil {
+		r.routes.close(v)
 		return nil, err
 	}
 	_ = c.SetReadBuffer(4 << 20)
 	r.sessions.Add(1)
-	return c, nil
+	return &upstream{c, v}, nil
 }
 
-func (r *relay) hangup(c *net.UDPConn) {
+func (r *relay) hangup(c *upstream) {
 	c.Close()
+	r.routes.close(c.route)
 	r.sessions.Add(-1)
 }
 
@@ -135,7 +187,7 @@ func (r *relay) serveUDP(pc *net.UDPConn) error {
 	_ = pc.SetReadBuffer(4 << 20)
 	_ = pc.SetWriteBuffer(4 << 20)
 	var mu sync.Mutex
-	peers := map[netip.AddrPort]*net.UDPConn{}
+	peers := map[netip.AddrPort]*upstream{}
 	buf := make([]byte, maxPacket)
 	for {
 		n, from, err := pc.ReadFromUDPAddrPort(buf)
@@ -154,7 +206,7 @@ func (r *relay) serveUDP(pc *net.UDPConn) error {
 			mu.Lock()
 			peers[from] = up
 			mu.Unlock()
-			go func(up *net.UDPConn, from netip.AddrPort) {
+			go func(up *upstream, from netip.AddrPort) {
 				defer func() {
 					mu.Lock()
 					delete(peers, from)
@@ -299,17 +351,20 @@ func (r *relay) rewrite(sdp, host string) (string, error) {
 	if err != nil {
 		return sdp, err
 	}
-	var ufrag string
+	var ufrag, pwd string
 	var out []string
 	for _, line := range strings.Split(sdp, "\r\n") {
 		if v, ok := strings.CutPrefix(line, "a=ice-ufrag:"); ok {
 			ufrag = v
 		}
+		if v, ok := strings.CutPrefix(line, "a=ice-pwd:"); ok {
+			pwd = v
+		}
 		if v, ok := strings.CutPrefix(line, "a=candidate:"); ok {
 			f := strings.Fields(v)
 			if len(f) >= 8 && strings.EqualFold(f[2], "udp") && ufrag != "" {
 				if a, err := netip.ParseAddrPort(net.JoinHostPort(f[4], f[5])); err == nil {
-					r.routes.add(ufrag, a)
+					r.routes.add(ufrag, pwd, a)
 					out = append(out,
 						fmt.Sprintf("a=candidate:81 1 udp 2130706431 %s %d typ host generation 0", addr, port),
 						fmt.Sprintf("a=candidate:82 1 tcp 1518280447 %s %d typ host tcptype passive generation 0", addr, port))
@@ -384,7 +439,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	r := &relay{routes: routes{m: map[string]route{}}, port: port, advert: *advert}
+	r := &relay{routes: routes{m: map[string]*route{}}, port: port, advert: *advert}
 	go func() { log.Fatal(r.serveUDP(pc)) }()
 
 	// Connections are kept per client, because each client has its own source.
