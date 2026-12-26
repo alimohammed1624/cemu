@@ -1,6 +1,7 @@
 import io
 import json
 import os
+import subprocess
 import tarfile
 import time
 import unittest
@@ -191,6 +192,26 @@ class CommandTest(CliCase):
         self.change(lambda s: s["containers"]["cemu-work"].update({"Mounts": []}))
         self.ok("remove", "work", "--yes", "--volumes")
         self.assertIn("cemu-work-home", self.state()["volumes"])
+
+    def test_builds_here_when_the_download_fails(self):
+        real = subprocess.run
+
+        def run(argv, **options):       # the tests replace stderr by a StringIO
+            options["stdout"] = subprocess.DEVNULL if argv[1] == "build" else options.get("stdout")
+            return real(argv, **options)
+
+        with mock.patch.dict(os.environ, {"FAKE_FAIL": "pull", "FAKE_MESSAGE": "Error: denied"}), \
+                mock.patch("cemu_cli.engine.subprocess.run", side_effect=run):
+            code, _, err = self.cemu("create", "work", "--distro", "ubuntu")
+        self.assertEqual(code, 0, err)
+        self.assertIn("built here instead", err)
+        self.assertEqual(self.calls("create")[0][-1], "localhost/cemu:ubuntu")
+
+    def test_a_named_image_is_never_replaced_by_a_build(self):
+        with mock.patch.dict(os.environ, {"FAKE_FAIL": "pull", "FAKE_MESSAGE": "Error: denied"}):
+            code, _, _ = self.cemu("create", "work", "--image", "ghcr.io/someone/thing:1")
+        self.assertNotEqual(code, 0)
+        self.assertEqual(self.calls("build"), [])
 
     def test_old_docker_is_refused_on_loopback(self):
         with mock.patch.dict(os.environ, {"FAKE_VERSION": "27.5.1"}):

@@ -70,6 +70,20 @@ def distros():
     return sorted(os.path.basename(f).removeprefix("Containerfile.") for f in files)
 
 
+def build_image(engine, distro):
+    """Build a distribution's image from this checkout; returns its name."""
+    ref = f"{LOCAL_IMAGE}:{distro}"
+    say(f"Building {ref}; the first time takes a while...")
+    # Podman's own format has no room for the image's health check.
+    options = ["--format", "docker"] if engine.name == "podman" else []
+    folder = os.path.join(CHECKOUT, "images")
+    # What the build writes is progress, so it must not mix with --json.
+    if engine.show("build", *options, "--tag", ref, "--file",
+                   os.path.join(folder, "Containerfile." + distro), folder, stdout=sys.stderr):
+        raise CemuError(f"building {ref} failed", "the reason is above")
+    return ref
+
+
 def get_image(engine, args):
     """Make sure the image is there; returns its name."""
     if args.image:
@@ -78,19 +92,12 @@ def get_image(engine, args):
         distro = planning.check_word(args.distro or DEFAULT_DISTRO, "distribution")
         ref = f"{LOCAL_IMAGE}:{distro}"
         if args.build:
-            file = os.path.join(CHECKOUT, "images", "Containerfile." + distro)
             if distro not in distros():
                 have = ", ".join(distros())
                 raise CemuError(f"there is no images/Containerfile.{distro} here",
                                 f"you can build: {have}" if have
                                 else "--build works from a checkout of cemu's repository", 2)
-            say(f"Building {ref}; the first time takes a while...")
-            # Podman's own format has no room for the image's health check.
-            options = ["--format", "docker"] if engine.name == "podman" else []
-            if engine.show("build", *options, "--tag", ref, "--file", file,
-                           os.path.join(CHECKOUT, "images")):
-                raise CemuError(f"building {ref} failed", "the reason is above")
-            return ref
+            return build_image(engine, distro)
         if engine.image_exists(ref):
             say(f"Using the image built here, {ref}")
             return ref
@@ -102,6 +109,9 @@ def get_image(engine, args):
         done = engine.run("pull", "--quiet", ref, check=False)
         if done.returncode:
             error = engine_error(engine.name, done.stderr)
+            if not args.image and distro in distros():
+                say(f"{error.message}\nThe image cannot be downloaded, so it is built here instead.")
+                return build_image(engine, distro)
             raise CemuError(error.message, error.hint or "from a checkout you can use --build")
     return ref
 

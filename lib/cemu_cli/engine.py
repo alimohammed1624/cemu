@@ -39,10 +39,10 @@ class Engine:
             raise engine_error(self.name, done.stderr or done.stdout)
         return done
 
-    def show(self, *args):
+    def show(self, *args, stdout=None):
         """Run with the user's terminal; return the exit code."""
         try:
-            return subprocess.run([self.name, *args]).returncode
+            return subprocess.run([self.name, *args], stdout=stdout).returncode
         except OSError as error:
             raise CemuError(f"cannot run {self.name}: {error.strerror}", "see: cemu doctor") from None
 
