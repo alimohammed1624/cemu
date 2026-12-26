@@ -7,6 +7,7 @@
 # The last argument is the GPU setting (default on). Only containers, volumes
 # and folders named cemu-test-* are created, and they are removed at the end.
 # ENGINE_CMD may name another command to call instead of podman or docker.
+# CHROMIUM names the browser. Google Chrome uses UDP; ungoogled-chromium only TCP.
 # SHOT=FILE saves a picture of the desktop as seen in the browser.
 # shellcheck disable=SC2016  # quoted programs expand inside the machine
 set -uo pipefail
@@ -20,7 +21,7 @@ failed=0
 
 # shellcheck disable=SC2329
 cleanup() {
-    [ "$failed" = 0 ] || { echo "--- log"; "$cmd" logs "$name" 2>&1 | tail -n 40; }
+    [ "$failed" = 0 ] || { echo "--- log"; "$cmd" logs "$name" 2>&1 | grep -E '^cemu' | tail -n 40; }
     "$cmd" rm -f "$name" >/dev/null 2>&1
     "$cmd" volume rm "$name" >/dev/null 2>&1
     rm -rf "$work"
@@ -47,8 +48,9 @@ browse() { node "$here/browser.mjs" "$@" >"$work/browser.json" 2>"$work/browser.
 seen() { jq -e "$1" "$work/browser.json" >/dev/null 2>&1; }
 
 mkdir "$work/shared"
+port=$((20000 + RANDOM % 10000)) # the same number is needed for TCP and UDP
 flags=(--name "$name" --hostname cemu --shm-size 1g -v "$name:/home" -v "$work/shared:/shared"
-    -p 127.0.0.1::7443/tcp -e "GPU=$gpu")
+    -p "127.0.0.1:$port:7443/tcp" -p "127.0.0.1:$port:7443/udp" -e "CEMU_PUBLISHED=127.0.0.1:$port" -e "GPU=$gpu")
 [ "$engine" = podman ] && flags+=("--userns=keep-id:uid=1000,gid=1000" --user 0 --group-add keep-groups)
 [ "$engine" = docker ] && flags+=(-e "CEMU_UID=$(id -u)" -e "CEMU_GID=$(id -g)")
 [ "$gpu" = on ] && flags+=(--device /dev/dri)
@@ -56,12 +58,10 @@ flags=(--name "$name" --hostname cemu --shm-size 1g -v "$name:/home" -v "$work/s
 echo "== $engine, $image, GPU=$gpu"
 "$cmd" run -d "${flags[@]}" "$image" >/dev/null || { bad "container starts"; exit 1; }
 if wait_ready; then ok "ready after $SECONDS s"; else bad "ready"; status; exit 1; fi
-find_url() {
-    port=$("$cmd" port "$name" 7443/tcp | head -n 1 | sed 's/.*://')
-    inside cemu-url | sed "s/:7443/:$port/" >"$CEMU_URL_FILE"
-}
+find_url() { inside cemu-url >"$CEMU_URL_FILE"; }
 find_url
 status >"$work/status.json"
+if jq -e '.errors == []' "$work/status.json" >/dev/null; then ok "no problems reported"; else bad "problems: $(jq -c .errors "$work/status.json")"; fi
 jq -r '"      \(.gpu.name) / \(.gpu.vulkan) / encoder \(.gpu.encoder)"' "$work/status.json"
 
 # Picture and input. The terminal opened here is where the typing must arrive.
@@ -105,10 +105,10 @@ if [ -z "${SKIP_PACKAGES:-}" ]; then
     check "the package manager installs a program" timeout 90 "$cmd" exec "$name" cemu-run sh -c \
         'if command -v pacman; then sudo pacman -Sy --noconfirm tree; else sudo apt-get update && sudo apt-get install -y tree; fi && tree --version'
 fi
+# The engine adds one system call filter; Firefox adds a second to its pages.
 run firefox --new-window about:blank >/dev/null 2>&1 &
-sleep 5
-check "the web browser runs, with its sandbox" run sh -c \
-    'p=$(pgrep -f -- "-contentproc.* tab$" | head -n 1) && grep -q "^Seccomp:.*2" /proc/$p/status'
+check "the web browser runs, with its sandbox" run timeout 25 sh -c \
+    'until p=$(pgrep -f -- "-contentproc.* tab$" | head -n 1) && [ "$(sed -n "s/^Seccomp_filters:\t//p" /proc/$p/status)" -ge 2 ]; do sleep 0.5; done'
 
 # Secrets.
 code=$(sed 's#.*/##' "$CEMU_URL_FILE")
@@ -125,8 +125,9 @@ sleep 2
 if wait_ready 20; then ok "a crashed desktop comes back"; else bad "a crashed desktop comes back"; status; fi
 t=$(date +%s%N)
 "$cmd" stop -t 10 "$name" >/dev/null
+slow=$("$cmd" logs "$name" 2>&1 | grep 'cemu: still running' | tail -n 1)
 ms=$((($(date +%s%N) - t) / 1000000))
-if [ $ms -lt 9000 ] && [ "$("$cmd" inspect -f '{{.State.ExitCode}}' "$name")" = 0 ]; then ok "stops cleanly in $ms ms"; else bad "stops cleanly ($ms ms)"; fi
+if [ $ms -lt 9000 ] && [ "$("$cmd" inspect -f '{{.State.ExitCode}}' "$name")" = 0 ]; then ok "stops cleanly in $ms ms"; else bad "stops cleanly ($ms ms) $slow"; fi
 "$cmd" start "$name" >/dev/null
 if wait_ready; then
     find_url
