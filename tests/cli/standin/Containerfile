@@ -4,7 +4,7 @@
 ARG BASE=docker.io/library/alpine:3.22
 FROM ${BASE}
 RUN ! command -v apk || apk add --no-cache bash sudo shadow mesa-vulkan-ati \
-      mesa-va-gallium vulkan-tools libva-utils python3 jq
+      mesa-va-gallium vulkan-loader vulkan-tools libva-utils python3 jq
 COPY entrypoint cemu-status cemu-url cemu-run /usr/local/bin/
 EXPOSE 7443
 ENTRYPOINT ["entrypoint"]

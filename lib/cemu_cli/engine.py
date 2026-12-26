@@ -44,12 +44,21 @@ class Engine:
         except OSError as error:
             raise CemuError(f"cannot run {self.name}: {error.strerror}", "see: cemu doctor") from None
 
-    def works(self):
-        """None when usable, otherwise the reason."""
+    def works(self, thorough=False):
+        """None when usable, otherwise the reason.
+
+        Podman's `info` finds more problems, but takes long on a busy computer.
+        """
         if not shutil.which(self.name):
             return "not installed"
+        if self.name == "docker":
+            question = ("version", "--format", "{{.Server.Version}}")
+        elif thorough:
+            question = ("info", "--format", "{{json .}}")
+        else:
+            question = ("version", "--format", "{{.Client.Version}}")
         try:
-            done = self.run("info", "--format", "{{json .}}", check=False, timeout=15)
+            done = self.run(*question, check=False, timeout=30)
         except CemuError as error:
             return error.message
         # Docker's client answers `info` even when the server does not.
@@ -59,14 +68,14 @@ class Engine:
 
     # -- our machines ------------------------------------------------------
 
-    def machines(self):
+    def machines(self, timeout=20):
         """`inspect` data of the containers that carry our label."""
         ids = self.run("ps", "-aq", "--no-trunc", "--filter",
-                       f"label={LABEL}=machine", timeout=20).stdout.split()
+                       f"label={LABEL}=machine", timeout=timeout).stdout.split()
         if not ids:
             return []
         # One may disappear between the two commands, so an error is no problem.
-        done = self.run("container", "inspect", *ids, check=False, timeout=20)
+        done = self.run("container", "inspect", *ids, check=False, timeout=timeout)
         try:
             found = json.loads(done.stdout or "[]")
         except ValueError:
@@ -103,7 +112,8 @@ def last_line(text):
 
 PORT_HINT = "another program has that port; choose one with --port"
 HINTS = (
-    (("address already in use", "port is already allocated", "bind() failed", "Failed to bind"),
+    (("address already in use", "port is already allocated", "bind() failed", "Failed to bind",
+      "listen on requested ports"),
      PORT_HINT),
     (("Cannot connect to the Docker daemon",), "start it: sudo systemctl start docker"),
     (("permission denied while trying to connect",),

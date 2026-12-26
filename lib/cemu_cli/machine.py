@@ -144,7 +144,7 @@ class Machine:
         done = self.engine.run("logs", "--tail", "20", self.id, check=False, timeout=30)
         lines = [l.strip() for l in (done.stdout + done.stderr).splitlines() if l.strip()]
         errors = [l for l in lines if re.search(r"error|fail|cannot|missing", l, re.I)]
-        return re.sub(r"[\x00-\x1f\x7f]", "", (errors or lines or ["no messages"])[-1])[:300]
+        return re.sub(r"[\x00-\x1f\x7f]", "", (errors or lines or ["it wrote no message"])[-1])[:300]
 
     def summary(self):
         plan = self.plan
@@ -165,7 +165,7 @@ def every(engine=None):
 
     def ask(candidate):
         try:
-            return [Machine(candidate, data) for data in candidate.machines()]
+            return [Machine(candidate, data) for data in candidate.machines(90 if engine else 20)]
         except CemuError as error:
             if engine:
                 raise

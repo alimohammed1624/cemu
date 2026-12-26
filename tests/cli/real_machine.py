@@ -40,7 +40,7 @@ def cemu(*args, input=None, env=None, timeout=240):
 
 
 def engine(*args):
-    return subprocess.run([options.engine, *args], capture_output=True, text=True, timeout=60)
+    return subprocess.run([options.engine, *args], capture_output=True, text=True, timeout=90)
 
 
 def check(what, good, seen=""):
@@ -184,7 +184,11 @@ def autostart():
     state = lambda: engine("container", "inspect", "--format", "{{.State.Status}}", CONTAINER).stdout.strip()  # noqa: E731
     os.makedirs(os.path.dirname(unit), exist_ok=True)
     with open(unit, "w") as handle:
-        handle.write(unit_text(CONTAINER, "/usr/bin/podman"))
+        text = unit_text(CONTAINER, "/usr/bin/podman")
+        store = os.environ.get("CONTAINERS_STORAGE_CONF")      # a throwaway store for tests
+        if store:
+            text = text.replace("[Service]", f"[Service]\nEnvironment=CONTAINERS_STORAGE_CONF={store}")
+        handle.write(text)
     try:
         cemu("stop", NAME)
         systemctl("daemon-reload")

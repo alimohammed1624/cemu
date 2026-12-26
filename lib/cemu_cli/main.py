@@ -222,6 +222,8 @@ def cmd_create(args):
         engine.run("volume", "create", "--label", f"{LABEL}=home", volume)
     else:
         say(f"Using the home folder kept from an earlier '{name}' ({volume})")
+    if engine.rootless_podman:
+        say("Preparing the image; the first time takes a while...")
     try:
         start_new(engine, plan, key, retry=args.port is None and plan.port is not None)
     except CemuError:

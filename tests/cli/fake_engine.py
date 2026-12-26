@@ -54,7 +54,7 @@ if NAME in broken:
 action = args[0]
 if action in os.environ.get("FAKE_FAIL", "").split(","):
     fail(os.environ.get("FAKE_MESSAGE", "Error: address already in use"))
-if action == "info":
+if action in ("info", "version"):
     print("{}")
 elif action == "--version":
     print(NAME, "version 1")
@@ -107,7 +107,7 @@ elif action in ("start", "restart", "stop"):
     if action == "start" and os.environ.get("FAKE_START_FAILS_ONCE") and not state.get("failed"):
         state["failed"] = True
         save()
-        fail("Error: rootlessport listen tcp 127.0.0.1:7443: bind: address already in use")
+        fail("Error: pasta failed with exit code 1:\nCouldn't listen on requested ports")
     container(args[-1])[1]["State"]["Status"] = "exited" if action == "stop" else "running"
     save()
 elif action == "update":

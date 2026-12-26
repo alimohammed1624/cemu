@@ -46,7 +46,7 @@ def examine(host=None):
 
     with ThreadPoolExecutor(2) as pool:
         names = ("podman", "docker")
-        problems = dict(zip(names, pool.map(lambda name: Engine(name).works(), names)))
+        problems = dict(zip(names, pool.map(lambda name: Engine(name).works(thorough=True), names)))
     any_works = None in problems.values()
     for name, problem in problems.items():
         if problem is None:
