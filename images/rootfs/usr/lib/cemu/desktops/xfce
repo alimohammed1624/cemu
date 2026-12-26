@@ -1,0 +1,4 @@
+#!/bin/bash
+# XFCE's panel, desktop and programs on the labwc compositor.
+export XDG_CURRENT_DESKTOP=XFCE:labwc:wlroots XDG_CONFIG_DIRS=/etc/xdg
+exec labwc -C /etc/xdg/labwc

@@ -1,0 +1,52 @@
+# cemu on Ubuntu 26.04 LTS, or on Debian 13 with
+#   --build-arg BASE=docker.io/library/debian:13
+# Build from the images/ folder:
+#   podman build -t cemu:ubuntu -f images/Containerfile.ubuntu images
+ARG BASE=docker.io/library/ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
+FROM docker.io/library/golang:1.27-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS tools
+COPY cmd /src
+RUN cd /src && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/cemu-relay ./relay \
+    && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/cemu-init ./init
+ADD --checksum=sha256:c5913f5e0ffe507759df6bdc318c6668b808dd798dd48ccdb085403c3b702eb7 https://pkgs.tailscale.com/stable/tailscale_1.106.6_amd64.tgz /tmp/tailscale.tgz
+RUN tar -xzf /tmp/tailscale.tgz -C /tmp && mkdir /out/bin && mv /tmp/tailscale_*/tailscale /tmp/tailscale_*/tailscaled /out/bin/
+ADD --checksum=sha256:b585bbd644601b1de4b0032b5c5040f60c0bc4d733576f57d358b385742bc1f4 https://github.com/LewisOrton/tailremote/releases/download/v2.5.0/tailremote_2.5.0_amd64.deb /pkg/tailremote_2.5.0_amd64.deb
+# Mozilla's own package, because Ubuntu's is a snap and snaps need systemd.
+ADD --checksum=sha256:3ecc63922b7795eb23fdc449ff9396f9114cb3cf186d6f5b53ad4cc3ebfbb11f https://packages.mozilla.org/apt/repo-signing-key.gpg /pkg/mozilla.asc
+RUN chmod 644 /pkg/*
+
+FROM ${BASE}
+RUN --mount=type=bind,from=tools,source=/pkg,target=/pkg \
+    export DEBIAN_FRONTEND=noninteractive \
+    && install -D -m 644 /pkg/mozilla.asc /etc/apt/keyrings/packages.mozilla.org.asc \
+    && printf 'Package: *\nPin: origin packages.mozilla.org\nPin-Priority: 1000\n' >/etc/apt/preferences.d/mozilla \
+    && apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+    && printf 'Types: deb\nURIs: https://packages.mozilla.org/apt\nSuites: mozilla\nComponents: main\nSigned-By: /etc/apt/keyrings/packages.mozilla.org.asc\n' >/etc/apt/sources.list.d/mozilla.sources \
+    && apt-get update && apt-get dist-upgrade -y \
+    && apt-get install -y --no-install-recommends \
+        sudo dbus dbus-bin libcap2-bin jq curl less nano vim-tiny git htop man-db unzip bash-completion \
+        iproute2 iputils-ping procps psmisc \
+        labwc xwayland wlr-randr wl-clipboard \
+        xfce4-panel xfce4-whiskermenu-plugin xfce4-pulseaudio-plugin xfce4-notifyd xfce4-settings xfce4-appfinder \
+        xfdesktop4 xfce4-terminal thunar thunar-archive-plugin xarchiver gvfs mousepad ristretto \
+        sway swaybg waybar foot fuzzel \
+        firefox fonts-dejavu-core fonts-noto-color-emoji adwaita-icon-theme librsvg2-common \
+        mesa-vulkan-drivers mesa-va-drivers libgl1-mesa-dri intel-media-va-driver vulkan-tools mesa-utils vainfo \
+        pipewire pipewire-pulse pipewire-alsa wireplumber pulseaudio-utils \
+        '^libx264-16[45]$' libva-drm2 \
+        /pkg/tailremote_2.5.0_amd64.deb \
+    && { setcap -r /usr/bin/labwc; setcap -r /usr/bin/sway; true; } \
+    && { userdel -r ubuntu 2>/dev/null || true; } \
+    && rm -rf /var/lib/apt/lists/* /var/cache/apt/* /var/log/*.log /var/log/apt /etc/machine-id \
+    && touch /etc/machine-id
+COPY --from=tools /out/bin/ /usr/local/bin/
+COPY --from=tools /out/cemu-init /out/cemu-relay /usr/lib/cemu/
+COPY rootfs/ /
+ENV CEMU_PORT=7443
+EXPOSE 7443/tcp 7443/udp
+VOLUME /home
+STOPSIGNAL SIGTERM
+HEALTHCHECK --start-period=30s --interval=30s --timeout=10s CMD ["cemu-status"]
+ENTRYPOINT ["/usr/lib/cemu/entrypoint"]
+LABEL org.opencontainers.image.title="cemu" \
+      org.opencontainers.image.description="A Linux desktop computer in a container, used from a browser" \
+      org.opencontainers.image.source="https://github.com/alimohammed1624/cemu"

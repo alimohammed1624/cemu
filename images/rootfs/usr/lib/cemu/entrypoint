@@ -1,0 +1,124 @@
+#!/bin/bash
+# Prepares the machine as root, then hands over to cemu-init.
+# With arguments it runs that command as the desktop user instead.
+set -euo pipefail
+. /usr/lib/cemu/common
+
+die() { echo "cemu: $*" >&2; exit 1; }
+[ "$(id -u)" = 0 ] || die "start the container as root (podman: add --user 0); programs still run as a normal user"
+
+: "${CEMU_USER:=cemu}" "${CEMU_UID:=1000}" "${CEMU_GID:=1000}" "${RESOLUTION:=1920x1080}"
+: "${GPU:=auto}" "${AUDIO:=on}" "${NETWORK:=direct}" "${CEMU_PORT:=7443}"
+DESKTOP=${DESKTOP:-xfce}
+[[ $CEMU_USER =~ ^[a-z_][a-z0-9_-]{0,31}$ && $CEMU_USER != root ]] || die "CEMU_USER must be a plain lower-case login name"
+[[ $CEMU_UID =~ ^[1-9][0-9]*$ && $CEMU_GID =~ ^[1-9][0-9]*$ ]] || die "CEMU_UID and CEMU_GID must be numbers above 0"
+[[ $RESOLUTION =~ ^[1-9][0-9]{2,3}x[1-9][0-9]{2,3}$ ]] || die "RESOLUTION must look like 1920x1080"
+if ! [[ $CEMU_PORT =~ ^[0-9]{4,5}$ ]] || ((CEMU_PORT < 1024 || CEMU_PORT > 65535 || CEMU_PORT == 7442 || CEMU_PORT == 7444)); then
+    die "CEMU_PORT must be between 1024 and 65535, and not 7442 or 7444"
+fi
+case $GPU in auto | on | off) ;; *) die "GPU must be auto, on or off" ;; esac
+case $AUDIO in on | off) ;; *) die "AUDIO must be on or off" ;; esac
+case $NETWORK in direct | tailscale) ;; *) die "NETWORK must be direct or tailscale" ;; esac
+[ -x "/usr/lib/cemu/desktops/$DESKTOP" ] || die "DESKTOP must be one of: $(ls -x /usr/lib/cemu/desktops)"
+
+# --- User. Files are written in place, because engines may mount them. -------
+edit() { # edit FILE SED-ARGS...: like sed -i, but keeps the same file
+    local file=$1 text
+    shift
+    text=$(sed "$@" "$file")
+    printf '%s\n' "$text" >"$file"
+}
+if [ "$(getent passwd "$CEMU_USER" | cut -d: -f3,4)" != "$CEMU_UID:$CEMU_GID" ]; then
+    edit /etc/passwd -E "/^$CEMU_USER:/d; /^[^:]*:[^:]*:$CEMU_UID:/d"
+    echo "$CEMU_USER:x:$CEMU_UID:$CEMU_GID::/home/$CEMU_USER:/bin/bash" >>/etc/passwd
+fi
+if ! getent group "$CEMU_GID" >/dev/null; then
+    edit /etc/group -E "/^$CEMU_USER:/d"
+    echo "$CEMU_USER:x:$CEMU_GID:" >>/etc/group
+fi
+grep -q "^$CEMU_USER:" /etc/shadow || echo "$CEMU_USER:!:20000::::::" >>/etc/shadow
+echo "$CEMU_USER ALL=(ALL:ALL) NOPASSWD: ALL" >/etc/sudoers.d/cemu
+chmod 440 /etc/sudoers.d/cemu
+HOME=/home/$CEMU_USER
+if [ ! -d "$HOME" ]; then
+    cp -a /etc/skel "$HOME"
+    chown -R "$CEMU_UID:$CEMU_GID" "$HOME"
+    chmod 750 "$HOME"
+fi
+[ "$(stat -c %u "$HOME")" = "$CEMU_UID" ] || chown "$CEMU_UID:$CEMU_GID" "$HOME" \
+    || echo "cemu: $HOME belongs to another user" >&2
+if [ -d /shared ] && [ ! -e "$HOME/Shared" ] && [ ! -L "$HOME/Shared" ]; then
+    ln -s /shared "$HOME/Shared"
+fi
+
+# --- Clean start. A restart keeps the container's files. ---------------------
+XDG_RUNTIME_DIR=/run/user/$CEMU_UID
+rm -rf /run/cemu "$XDG_RUNTIME_DIR" /tmp/.X11-unix /tmp/.X*-lock
+install -d -m 755 /run/cemu /run/user /run/cemu/state
+install -d -m 700 -o "$CEMU_UID" -g "$CEMU_GID" "$XDG_RUNTIME_DIR"
+install -d -m 1777 /tmp/.X11-unix
+[ -s /etc/machine-id ] || dbus-uuidgen >/etc/machine-id
+# Compositors ask for a scheduling privilege that containers do not have, and
+# then refuse to start. Package upgrades bring it back, so look every time.
+for f in /usr/bin/labwc /usr/bin/sway; do
+    if [ -n "$(getcap "$f" 2>/dev/null)" ]; then setcap -r "$f"; fi
+done
+
+# --- Graphics card. -----------------------------------------------------------
+CEMU_KEEP_GROUPS=0
+groups=$CEMU_GID
+for node in /dev/dri/renderD* /dev/dri/card* /dev/kfd /dev/nvidia*; do
+    [ -c "$node" ] || continue
+    g=$(stat -c %g "$node")
+    # 65534 is a host group that has no number in here.
+    [ "$g" = 65534 ] || [ "$g" = 0 ] || [[ " $groups " == *" $g "* ]] || groups+=" $g"
+done
+CEMU_GROUPS=$groups
+problem=''
+unset_gpu() {
+    export WLR_RENDERER=pixman LIBGL_ALWAYS_SOFTWARE=1 LIBVA_DRIVER_NAME=none
+    VK_DRIVER_FILES=$(compgen -G '/usr/share/vulkan/icd.d/lvp_icd*.json' | paste -sd:)
+    export VK_DRIVER_FILES
+    CEMU_RENDER_NODE=''
+}
+CEMU_RENDER_NODE=''
+if [ "$GPU" != off ]; then
+    for keep in 0 1; do
+        CEMU_KEEP_GROUPS=$keep
+        for node in ${WLR_RENDER_DRM_DEVICE:-/dev/dri/renderD*}; do
+            [ -c "$node" ] || continue
+            if as_user test -r "$node" -a -w "$node"; then
+                CEMU_RENDER_NODE=$node
+                break 2
+            fi
+            problem="$node is there, but this container may not open it (rootless Podman: add --group-add keep-groups)"
+        done
+    done
+    if [ -n "$CEMU_RENDER_NODE" ]; then
+        problem=''
+        export WLR_RENDER_DRM_DEVICE=$CEMU_RENDER_NODE
+    else
+        : "${problem:=no graphics card was given to the container (add --device /dev/dri)}"
+        [ "$GPU" = auto ] || die "GPU=on, but $problem"
+        echo "cemu: $problem; drawing in software" >&2
+    fi
+fi
+[ -n "$CEMU_RENDER_NODE" ] || unset_gpu
+[ -n "$CEMU_RENDER_NODE" ] || CEMU_KEEP_GROUPS=0
+[ -z "$problem" ] || echo "$problem" >/run/cemu/gpu-problem
+
+# --- Settings for every program. ----------------------------------------------
+export CEMU_USER CEMU_UID CEMU_GID CEMU_GROUPS CEMU_KEEP_GROUPS CEMU_RENDER_NODE CEMU_PORT
+export RESOLUTION DESKTOP GPU AUDIO NETWORK HOME XDG_RUNTIME_DIR
+export USER=$CEMU_USER LOGNAME=$CEMU_USER SHELL=/bin/bash LANG=${LANG:-C.UTF-8}
+export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus XDG_SESSION_TYPE=wayland
+export WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 MOZ_ENABLE_WAYLAND=1
+unset PWD OLDPWD SHLVL _
+env -0 >/run/cemu/env
+
+if [ $# -gt 0 ]; then
+    cd "$HOME"
+    as_user "$@"
+    exit
+fi
+exec /usr/lib/cemu/cemu-init

@@ -1,0 +1,35 @@
+#!/bin/bash
+# cemu: user=root
+# cemu: if=NETWORK=tailscale
+# Logs in, then writes the address for cemu-url and cemu-relay.
+. /usr/lib/cemu/common
+problem=/run/cemu/tailnet-problem
+state() { tailscale status --json 2>/dev/null | jq -r "$1 // empty"; }
+echo "connecting to Tailscale" >"$problem"
+wait_for 20 test -S /run/tailscale/tailscaled.sock || exit 1
+args=(--hostname="${TS_HOSTNAME:-cemu}" --accept-dns=false)
+if [ -n "${TS_AUTHKEY_FILE:-}" ]; then
+    [ -s "$TS_AUTHKEY_FILE" ] || { echo "TS_AUTHKEY_FILE=$TS_AUTHKEY_FILE cannot be read" >"$problem"; exec sleep infinity; }
+    args+=(--auth-key="file:$TS_AUTHKEY_FILE")
+fi
+tailscale up "${args[@]}" >/run/cemu/tailnet-login 2>&1 &
+until [ "$(state .BackendState)" = Running ]; do
+    link=$(state .AuthURL)
+    if [ -n "$link" ]; then
+        echo "open this link to add the machine to your tailnet: $link" >"$problem"
+    elif ! kill -0 $! 2>/dev/null; then
+        echo "Tailscale login failed: $(tail -n 1 /run/cemu/tailnet-login)" >"$problem"
+        sleep 60
+        exit 1
+    fi
+    sleep 1
+done
+tailscale ip -4 | head -n 1 >/run/cemu/tailnet-address
+name=$(state .Self.DNSName)
+if timeout 30 tailscale serve --bg --https=443 "http://127.0.0.1:$CEMU_PORT" >/dev/null 2>&1; then
+    echo "https://${name%.}" >/run/cemu/tailnet-url
+    : >"$problem"
+else
+    echo "http://${name%.}:$CEMU_PORT" >/run/cemu/tailnet-url
+    echo "HTTPS is off in your tailnet, so copy and paste may not work in the browser; turn on HTTPS certificates in the Tailscale admin console" >"$problem"
+fi

@@ -1,0 +1,6 @@
+* { font-family: sans; font-size: 13px; }
+window#waybar { background: #23313a; color: #f3efe4; }
+#custom-menu, #clock, #pulseaudio, #window { padding: 0 12px; }
+#custom-menu { background: #d9772b; color: #ffffff; }
+#workspaces button { color: #f3efe4; border-radius: 0; padding: 0 9px; }
+#workspaces button.focused { background: #3f6a70; }

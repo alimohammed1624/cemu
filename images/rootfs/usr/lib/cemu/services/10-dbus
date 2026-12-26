@@ -1,0 +1,2 @@
+#!/bin/bash
+exec dbus-daemon --session --nofork --nopidfile --nosyslog --address="$DBUS_SESSION_BUS_ADDRESS"

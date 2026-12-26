@@ -1,0 +1,11 @@
+{
+  "layer": "top",
+  "position": "bottom",
+  "height": 34,
+  "modules-left": ["custom/menu", "sway/workspaces"],
+  "modules-center": ["sway/window"],
+  "modules-right": ["pulseaudio", "clock"],
+  "custom/menu": { "format": "Programs", "tooltip": false, "on-click": "fuzzel" },
+  "clock": { "format": "{:%a %d %b  %H:%M}" },
+  "pulseaudio": { "format": "Sound {volume}%", "format-muted": "Muted", "on-click": "pactl set-sink-mute @DEFAULT_SINK@ toggle" }
+}

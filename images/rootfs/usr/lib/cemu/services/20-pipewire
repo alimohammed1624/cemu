@@ -1,0 +1,6 @@
+#!/bin/bash
+# cemu: if=AUDIO=on
+. /usr/lib/cemu/common
+wait_for 10 test -S "$XDG_RUNTIME_DIR/bus"
+rm -f "$XDG_RUNTIME_DIR"/pipewire-0*
+exec pipewire

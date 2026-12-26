@@ -1,0 +1,17 @@
+#!/bin/bash
+# Runs the compositor. If it dies at once with the graphics card, the next try
+# draws in software, so that the user at least gets a desktop with a message.
+. /usr/lib/cemu/common
+wait_for 10 test -S "$XDG_RUNTIME_DIR/bus"
+rm -f "$XDG_RUNTIME_DIR"/wayland-* "$XDG_RUNTIME_DIR/cemu-session" "$XDG_RUNTIME_DIR/cemu-ready"
+if [ -e "$XDG_RUNTIME_DIR/cemu-no-gpu" ]; then
+    export WLR_RENDERER=pixman
+    unset WLR_RENDER_DRM_DEVICE
+fi
+"/usr/lib/cemu/desktops/$DESKTOP"
+code=$?
+if [ $code -ne 143 ] && [ ! -e "$XDG_RUNTIME_DIR/cemu-session" ] && [ -n "$CEMU_RENDER_NODE" ]; then
+    echo "cemu: the desktop did not start on $CEMU_RENDER_NODE; trying software" >&2
+    touch "$XDG_RUNTIME_DIR/cemu-no-gpu"
+fi
+exit $code

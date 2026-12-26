@@ -1,0 +1,18 @@
+#!/bin/bash
+# cemu: user=root
+# Looks once at what the desktop user really gets, for cemu-status.
+. /usr/lib/cemu/common
+declare -A names=([0x1002]=AMD [0x8086]=Intel [0x10de]=NVIDIA)
+vendor='' node=$CEMU_RENDER_NODE
+if [ -n "$node" ]; then
+    id=$(cat "/sys/class/drm/${node##*/}/device/vendor" 2>/dev/null)
+    vendor=${names[$id]:-$id}
+fi
+gl=$(cemu-run timeout 20 eglinfo -B 2>/dev/null | sed -n 's/^OpenGL.* renderer: //p' | head -1)
+vulkan=$(cemu-run timeout 20 vulkaninfo --summary 2>/dev/null | sed -n 's/.*deviceName *= //p' | head -1)
+wait_for 40 test -e "$XDG_RUNTIME_DIR/cemu-ready"
+encoder=$(cemu-run timeout 10 tailremote status 2>/dev/null | sed -nE 's/^GPU\/Enc:.*encoder=([A-Za-z0-9_-]+).*/\1/p')
+jq -n --arg vendor "$vendor" --arg name "$gl" --arg node "$node" --arg vulkan "$vulkan" --arg encoder "$encoder" \
+    '{vendor: $vendor, name: $name, render_node: $node, vulkan: $vulkan, encoder: $encoder} | map_values(if . == "" then null else . end)' \
+    >/run/cemu/gpu.json.new && mv /run/cemu/gpu.json.new /run/cemu/gpu.json
+exit 0

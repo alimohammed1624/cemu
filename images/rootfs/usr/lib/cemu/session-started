@@ -1,0 +1,7 @@
+#!/bin/bash
+# The compositor runs this once it is up: tell everything else how to reach it.
+dbus-update-activation-environment WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE 2>/dev/null
+for v in WAYLAND_DISPLAY DISPLAY SWAYSOCK XDG_CURRENT_DESKTOP; do
+    if [ -n "${!v:-}" ]; then printf '%s=%s\0' "$v" "${!v}"; fi
+done >"$XDG_RUNTIME_DIR/cemu-session.new"
+mv "$XDG_RUNTIME_DIR/cemu-session.new" "$XDG_RUNTIME_DIR/cemu-session"

@@ -1,0 +1,40 @@
+#!/bin/bash
+# cemu-status [--json]: what works in this machine. Holds no access code.
+# Exit code 0 when the desktop can be opened.
+set -uo pipefail
+. /usr/lib/cemu/common
+errors=()
+ready=false url='' desktop='' audio=off network=direct gpu='{}'
+if [ -r /run/cemu/env ]; then
+    load_env /run/cemu/env
+    # shellcheck disable=SC2153
+    desktop=$DESKTOP network=$NETWORK audio=$AUDIO
+    [ -s /run/cemu/gpu.json ] && gpu=$(</run/cemu/gpu.json)
+    for f in /run/cemu/state/*; do
+        [ -e "$f" ] && [ "$(<"$f")" = failed ] && errors+=("${f##*/} keeps stopping; see the container's log")
+    done
+    [ -s /run/cemu/gpu-problem ] && errors+=("$(</run/cemu/gpu-problem)")
+    [ -e "$XDG_RUNTIME_DIR/cemu-no-gpu" ] && errors+=("the desktop could not use the graphics card and is drawn in software")
+    [ -s /run/cemu/tailnet-problem ] && errors+=("$(</run/cemu/tailnet-problem)")
+    # 401 is TailRemote asking for the access code: page, relay and host all work.
+    code=$(curl -s -m 3 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$CEMU_PORT/api/status")
+    if [ "$code" = 401 ] && [ -e "$XDG_RUNTIME_DIR/cemu-ready" ]; then ready=true; fi
+    if url=$(cemu-url --no-code 2>/dev/null); then :; else url='' ready=false; fi
+    if [ "$audio" = on ] && ! cemu-run pactl get-default-sink >/dev/null 2>&1; then
+        audio=failed
+        [ $ready = false ] || errors+=("sound is not working")
+    fi
+else
+    errors+=("the machine is still starting")
+fi
+json=$(jq -n --argjson ready $ready --arg url "$url" --argjson gpu "$gpu" --arg desktop "$desktop" \
+    --arg audio "$audio" --arg network "$network" \
+    '{ready: $ready, url: $url, gpu: ({vendor: null, name: null, render_node: null, vulkan: null, encoder: null} + $gpu),
+      desktop: $desktop, audio: $audio, network: $network, errors: $ARGS.positional}' --args -- "${errors[@]}")
+if [ "${1-}" = --json ]; then
+    printf '%s\n' "$json"
+else
+    jq -r '"ready:    \(.ready)", "address:  \(.url)", "graphics: \(.gpu.name // "unknown") (video encoder: \(.gpu.encoder // "unknown"))",
+        "desktop:  \(.desktop)", "sound:    \(.audio)", "network:  \(.network)", (.errors[] | "problem:  \(.)")' <<<"$json"
+fi
+[ $ready = true ]

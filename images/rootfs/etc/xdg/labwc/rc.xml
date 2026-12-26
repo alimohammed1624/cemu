@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<labwc_config>
+  <core><gap>0</gap><xwaylandPersistence>yes</xwaylandPersistence></core>
+  <theme>
+    <name>Cemu</name>
+    <cornerRadius>8</cornerRadius>
+    <titlebar><layout>icon:iconify,max,close</layout></titlebar>
+    <font place="ActiveWindow"><name>sans</name><size>10</size><weight>bold</weight></font>
+    <font place="InactiveWindow"><name>sans</name><size>10</size></font>
+  </theme>
+  <desktops number="1"/>
+  <placement><policy>cascade</policy></placement>
+  <snapping><range>12</range><topMaximize>yes</topMaximize></snapping>
+  <keyboard>
+    <default/>
+    <keybind key="C-A-t"><action name="Execute" command="xfce4-terminal"/></keybind>
+    <keybind key="A-F2"><action name="Execute" command="xfce4-appfinder --collapsed"/></keybind>
+    <keybind key="W-e"><action name="Execute" command="thunar"/></keybind>
+  </keyboard>
+  <mouse><default/></mouse>
+</labwc_config>

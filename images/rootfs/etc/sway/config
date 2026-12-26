@@ -1,0 +1,34 @@
+# cemu's Sway: Super is the Windows key. Super+Enter terminal, Super+D programs.
+set $mod Mod4
+font pango:sans 10
+floating_modifier $mod normal
+default_border normal 2
+gaps inner 6
+client.focused #d9772b #23313a #f3efe4 #d9772b #d9772b
+output * bg /usr/share/backgrounds/cemu.svg fill
+exec /usr/lib/cemu/session-started
+bar swaybar_command waybar
+bindsym $mod+Return exec foot
+bindsym $mod+d exec fuzzel
+bindsym $mod+b exec firefox
+bindsym $mod+e exec thunar
+bindsym $mod+Shift+q kill
+bindsym $mod+f fullscreen toggle
+bindsym $mod+Shift+space floating toggle
+bindsym $mod+Left focus left
+bindsym $mod+Right focus right
+bindsym $mod+Up focus up
+bindsym $mod+Down focus down
+bindsym $mod+Shift+Left move left
+bindsym $mod+Shift+Right move right
+bindsym $mod+Shift+Up move up
+bindsym $mod+Shift+Down move down
+bindsym $mod+1 workspace number 1
+bindsym $mod+2 workspace number 2
+bindsym $mod+3 workspace number 3
+bindsym $mod+4 workspace number 4
+bindsym $mod+Shift+1 move container to workspace number 1
+bindsym $mod+Shift+2 move container to workspace number 2
+bindsym $mod+Shift+3 move container to workspace number 3
+bindsym $mod+Shift+4 move container to workspace number 4
+exec foot sh -c 'echo "Super+Enter: terminal   Super+D: programs   Super+Shift+Q: close"; exec bash'

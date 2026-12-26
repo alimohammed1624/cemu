@@ -1,0 +1,2 @@
+#!/bin/bash
+exec /usr/lib/cemu/cemu-relay -listen ":$CEMU_PORT" -to http://127.0.0.1:7444 -tailnet-address /run/cemu/tailnet-address

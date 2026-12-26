@@ -1,0 +1,8 @@
+#!/bin/bash
+# cemu: user=root
+# cemu: if=NETWORK=tailscale
+# Userspace networking needs no device and no extra privilege.
+install -d -m 700 /home/.cemu-tailscale
+install -d -m 755 /run/tailscale
+exec tailscaled --tun=userspace-networking --statedir=/home/.cemu-tailscale \
+    --socket=/run/tailscale/tailscaled.sock --no-logs-no-support

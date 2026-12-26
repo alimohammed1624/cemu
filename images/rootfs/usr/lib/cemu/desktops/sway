@@ -1,0 +1,4 @@
+#!/bin/bash
+# Tiling windows, for people who like the keyboard.
+export XDG_CURRENT_DESKTOP=sway:wlroots
+exec sway --unsupported-gpu

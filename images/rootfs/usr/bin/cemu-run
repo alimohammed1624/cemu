@@ -1,0 +1,15 @@
+#!/bin/bash
+# cemu-run COMMAND...: run a program as the desktop user, inside the desktop.
+set -euo pipefail
+. /usr/lib/cemu/common
+[ $# -gt 0 ] || { echo "usage: cemu-run COMMAND..." >&2; exit 2; }
+[ -r /run/cemu/env ] || { echo "cemu-run: the machine is not running yet" >&2; exit 1; }
+load_env /run/cemu/env "/run/user/$(tr '\0' '\n' </run/cemu/env | sed -n 's/^CEMU_UID=//p')/cemu-session"
+[ $# -gt 0 ] || exit 0
+[ -r "$PWD" ] && [ "$PWD" != / ] || cd "$HOME"
+if [ "$(id -u)" = "$CEMU_UID" ]; then exec "$@"; fi
+[ "$(id -u)" = 0 ] || { echo "cemu-run: run this as root or as $CEMU_USER" >&2; exit 1; }
+if [ "$CEMU_KEEP_GROUPS" = 1 ]; then
+    exec setpriv --reuid "$CEMU_UID" --regid "$CEMU_GID" --keep-groups -- "$@"
+fi
+exec setpriv --reuid "$CEMU_UID" --regid "$CEMU_GID" --groups "${CEMU_GROUPS// /,}" -- "$@"

@@ -1,0 +1,16 @@
+#!/bin/bash
+# cemu-url [--no-code]: print the address to open in a browser.
+set -euo pipefail
+. /usr/lib/cemu/common
+[ -r /run/cemu/env ] || { echo "cemu-url: the machine is not running yet" >&2; exit 1; }
+load_env /run/cemu/env
+if [ "$NETWORK" = tailscale ]; then
+    [ -s /run/cemu/tailnet-url ] || { echo "cemu-url: not connected to Tailscale yet; see cemu-status" >&2; exit 1; }
+    base=$(</run/cemu/tailnet-url)
+else
+    base=http://${CEMU_PUBLISHED:-127.0.0.1:$CEMU_PORT}
+fi
+if [ "${1-}" = --no-code ]; then echo "$base/"; exit; fi
+code=$(cemu-run tailremote direct token 2>/dev/null) && [ -n "$code" ] \
+    || { echo "cemu-url: the access code is not ready yet" >&2; exit 1; }
+echo "$base/t/$code"

@@ -1,0 +1,4 @@
+/usr/lib/cemu/session-started
+xfsettingsd >/dev/null 2>&1 &
+/usr/lib/cemu/keep xfdesktop >/dev/null 2>&1 &
+/usr/lib/cemu/keep xfce4-panel >/dev/null 2>&1 &

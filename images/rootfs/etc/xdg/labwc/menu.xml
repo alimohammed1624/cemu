@@ -1,0 +1,9 @@
+<?xml version="1.0"?>
+<openbox_menu>
+  <menu id="root-menu" label="">
+    <item label="Terminal"><action name="Execute" command="xfce4-terminal"/></item>
+    <item label="Files"><action name="Execute" command="thunar"/></item>
+    <item label="Web browser"><action name="Execute" command="firefox"/></item>
+    <item label="All programs"><action name="Execute" command="xfce4-appfinder"/></item>
+  </menu>
+</openbox_menu>
