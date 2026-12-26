@@ -37,8 +37,12 @@ git clone https://github.com/alimohammed1624/cemu && cd cemu
 cemu create           # makes a machine and opens its desktop
 ```
 
-`cemu doctor` tells you what is missing. To build the image yourself instead of
-downloading it, use `cemu create --build`.
+**Open it in Chrome, Chromium, Edge or a similar browser.** Firefox [can't show
+machines](docs/networking.md#udp-or-tcp) made with rootless Podman, only those made with
+`--engine docker`.
+
+`cemu doctor` tells you what is missing. The image is a download of 500 to
+700 MB. If it can't be downloaded, cemu builds it on your computer.
 
 ## Use it
 
@@ -65,7 +69,7 @@ outlives it.
 
 | GPU | How | State |
 | --- | --- | --- |
-| AMD | `/dev/dri`, and `/dev/kfd` for ROCm | Tested on a Radeon 8060S. ROCm itself is untested |
+| AMD | `/dev/dri`, and `/dev/kfd` for ROCm | Tested on a Radeon 8060S: Vulkan, OpenGL and video encoding. ROCm is untested |
 | Intel | `/dev/dri` | Untested |
 | NVIDIA | [CDI](https://github.com/cncf-tags/container-device-interface) | Untested |
 | None | Software rendering and encoding | Tested |

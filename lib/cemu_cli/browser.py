@@ -30,6 +30,16 @@ def open_browser(url):
         return redirect_once(server, path, url)
 
 
+def is_firefox():
+    """Whether the default browser is Firefox, as far as the desktop says."""
+    try:
+        done = subprocess.run(["xdg-settings", "get", "default-web-browser"], timeout=5,
+                              capture_output=True, text=True)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return "firefox" in done.stdout.lower()
+
+
 def redirect_once(server, path, url, wait=WAIT):
     end = time.monotonic() + wait
     while (left := end - time.monotonic()) > 0:

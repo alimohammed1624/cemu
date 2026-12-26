@@ -12,7 +12,7 @@ import tarfile
 from . import (DEFAULT_DISTRO, LABEL, LOCAL_IMAGE, REGISTRY, VERSION, CemuError, autostart,
                completion, doctor, gpucheck)
 from . import plan as planning
-from .browser import open_browser
+from .browser import is_firefox, open_browser
 from .engine import PORT_HINT, engine_error, pick
 from .gpu import Host
 from .machine import every, find, none_yet, say
@@ -277,6 +277,12 @@ def show_address(machine, browser):
     print(url)
     if browser is None:
         browser = sys.stdout.isatty()
+    plan = machine.plan
+    if browser and plan.port and machine.engine.rootless_podman and planning.is_local(plan.listen) \
+            and is_firefox():
+        say("Note: Firefox cannot show a machine that rootless Podman publishes on this computer "
+            "only. Open the address in Chrome or another Chromium-based browser, or make the "
+            "machine with --engine docker.")
     if browser and not open_browser(url):
         say("Open this address in a browser.")
 

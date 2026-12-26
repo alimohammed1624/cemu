@@ -49,6 +49,13 @@ class BrowserTest(unittest.TestCase):
             self.assertTrue(browser.open_browser(URL))
         started.assert_called_once()
 
+    def test_firefox_is_recognised(self):
+        for name, answer in (("firefox.desktop", True), ("org.mozilla.firefox.desktop", True),
+                             ("google-chrome.desktop", False), ("", False)):
+            done = mock.Mock(stdout=name + "\n")
+            with mock.patch.object(browser.subprocess, "run", return_value=done):
+                self.assertEqual(browser.is_firefox(), answer, name)
+
     def test_gives_up(self):
         with socket.create_server(("127.0.0.1", 0)) as server:
             self.assertFalse(browser.redirect_once(server, "/x", URL, wait=0.1))

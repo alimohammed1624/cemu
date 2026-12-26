@@ -27,6 +27,10 @@ front of TailRemote inside the container. TailRemote's own port is not published
 So **one published port carries everything**, and the relay cannot see the
 picture: it is encrypted between TailRemote and the browser.
 
+It also gives every client its own loopback address, so TailRemote's lockout
+after five wrong access codes hits the guesser and not you. With rootless Podman
+or Docker's userland proxy, clients can still look alike to the container.
+
 ## UDP or TCP
 
 Publish the port for both. The browser picks UDP when it can. TCP is the
@@ -48,10 +52,6 @@ more. Measured on one Linux PC, with the port published on 127.0.0.1 only and a
   the page stays at "Connecting". Firefox does work there when the port is
   published on any other address of the PC (tested), or through Tailscale's
   address (not tested). Otherwise use a Chromium-based browser.
-
-It also gives every client its own loopback address, so TailRemote's lockout
-after five wrong access codes hits the guesser and not you. With rootless Podman
-or Docker's userland proxy, clients can still look alike to the container.
 
 ## Who can open it
 
