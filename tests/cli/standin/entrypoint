@@ -1,0 +1,28 @@
+#!/bin/bash
+# Make the user, open the GPU's node to it, serve a page.
+set -eu
+user=${CEMU_USER:-cemu} uid=${CEMU_UID:-1000} gid=${CEMU_GID:-1000}
+trap 'exit 0' TERM INT
+getent group "$gid" >/dev/null || groupadd -g "$gid" "$user"
+getent passwd "$user" >/dev/null || useradd -u "$uid" -g "$gid" -m -s /bin/bash "$user"
+mkdir -p "/home/$user" && chown "$uid:$gid" "/home/$user"
+for node in /dev/dri/renderD* /dev/kfd; do
+  [ -e "$node" ] || continue
+  group=$(getent group "$(stat -c %g "$node")" | cut -d: -f1)
+  [ -n "$group" ] || { group=gpu$(stat -c %g "$node"); groupadd -g "$(stat -c %g "$node")" "$group"; }
+  usermod -aG "$group" "$user"
+done
+if [ "${GPU:-auto}" = on ] && ! ls /dev/dri/renderD* >/dev/null 2>&1; then
+  echo "error: GPU=on, but there is no render node" >&2; exit 1
+fi
+if [ "${NETWORK:-direct}" = tailscale ]; then
+  [ -s "$TS_AUTHKEY_FILE" ] || { echo "error: no Tailscale key" >&2; exit 1; }
+  echo "Tailscale key found: $(wc -c < "$TS_AUTHKEY_FILE") bytes, mode $(stat -c %a:%u "$TS_AUTHKEY_FILE")"
+fi
+mkdir -p /srv/www /run/cemu
+echo 'cemu stand-in' > /srv/www/index.html
+httpd -f -p "${CEMU_PORT:-7443}" -h /srv/www &
+sleep "${STANDIN_DELAY:-1}"
+touch /run/cemu/ready
+echo "ready"
+wait
