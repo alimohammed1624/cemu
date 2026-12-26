@@ -28,7 +28,7 @@ const browser = spawn(process.env.CHROMIUM || 'chromium', [
   '--no-first-run', '--no-default-browser-check', '--disable-extensions',
   '--autoplay-policy=no-user-gesture-required', '--window-size=1920,1080',
   '--disable-background-networking', ...(process.env.CHROMIUM_FLAGS || '').split(' ').filter(Boolean), 'about:blank',
-], { stdio: ['ignore', 'ignore', 'pipe'] });
+], { stdio: ['ignore', 'ignore', 'pipe'], detached: true });
 
 let code = 1;
 try {
@@ -140,9 +140,12 @@ try {
   console.error('browser.mjs: ' + e.message.replaceAll(url || '\0', '<address>'));
 } finally {
   browser.removeAllListeners('exit');
-  const gone = new Promise((r) => browser.on('exit', r));
-  browser.kill('SIGTERM'); await Promise.race([gone, sleep(3000)]);
-  rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
+  // Chromium's helper processes outlive it for a moment and still write to the
+  // profile, so wait for the whole process group before deleting that.
+  const signal = (s) => { try { return process.kill(-browser.pid, s); } catch { return false; } };
+  signal('SIGTERM');
+  for (let i = 0; i < 100 && signal(0); i++) { if (i === 60) signal('SIGKILL'); await sleep(50); }
+  try { rmSync(profile, { recursive: true, force: true, maxRetries: 5 }); } catch (e) { console.error(`browser.mjs: ${profile} is left: ${e.code}`); }
 }
 process.exit(code);
 

@@ -133,7 +133,13 @@ if wait_ready; then
     find_url
     if [ "$code" = "$(sed 's#.*/##' "$CEMU_URL_FILE")" ]; then ok "a restart keeps the access code"; else bad "a restart keeps the access code"; fi
     check "a restart keeps files" run test -e /home/cemu/kept
-    if browse; then ok "the browser connects again"; else bad "the browser connects again"; fi
+    browse
+    code=$?
+    if [ $code = 0 ]; then
+        ok "the browser connects again"
+    else
+        bad "the browser connects again (exit code $code)"; cat "$work/browser.json" "$work/browser.err"
+    fi
 else
     bad "starts again"; status
 fi
