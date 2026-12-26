@@ -87,3 +87,25 @@ container at each start, which would lose what was installed outside `/home`.
 On hosts that enforce SELinux, a machine with a shared folder, or with a GPU that
 the policy does not allow, runs with `label=disable`. The alternative, relabelling
 the user's own files, would be a change outside the machine.
+
+## What the image does
+
+- **Desktops.** `DESKTOP` is `xfce` (default: XFCE's panel, files and terminal on
+  the labwc compositor) or `sway`.
+- **`cemu-status --json`** exits with 0 only when `ready` is true. `url` never holds
+  the access code. `errors` is empty when nothing is wrong. `encoder` is the name
+  TailRemote gives: `vaapi`, `nvenc`, or a software one such as `sw_h264`.
+- **`cemu-url`** uses `CEMU_PUBLISHED` when set, and `127.0.0.1:CEMU_PORT` otherwise.
+- **The access code** is made by TailRemote at the first start and kept in the
+  user's home. It isn't in the log, `inspect` or an image layer.
+- **Processes.** `cemu-init` (process 1) runs `/usr/lib/cemu/services` in order,
+  restarts what stops, and gives up on a part that stops more than five times in
+  a minute. On SIGTERM it ends everything within about four seconds.
+- **Privileges.** None are added, and no seccomp exception. `sudo` asks for no
+  password. Firefox keeps its system call sandbox on both engines. On Docker it
+  cannot also use user namespaces, because Docker's default profile blocks them.
+- **Default distro: Arch.** Both pass the same tests. Arch has the newer graphics
+  drivers, which matters most for new cards. Ubuntu is smaller.
+- **First start on rootless Podman** can take minutes on a busy or slow disk:
+  `keep-id` makes Podman copy the image once with the right owner.
+- **`/dev/shm`** should be 1 GB (`--shm-size 1g`), or the web browser may crash.
