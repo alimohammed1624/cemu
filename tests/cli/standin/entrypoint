@@ -5,6 +5,7 @@ user=${CEMU_USER:-cemu} uid=${CEMU_UID:-1000} gid=${CEMU_GID:-1000}
 trap 'exit 0' TERM INT
 getent group "$gid" >/dev/null || groupadd -g "$gid" "$user"
 getent passwd "$user" >/dev/null || useradd -u "$uid" -g "$gid" -m -s /bin/bash "$user"
+echo "$user ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/cemu
 mkdir -p "/home/$user" && chown "$uid:$gid" "/home/$user"
 for node in /dev/dri/renderD* /dev/kfd; do
   [ -e "$node" ] || continue
@@ -21,7 +22,7 @@ if [ "${NETWORK:-direct}" = tailscale ]; then
 fi
 mkdir -p /srv/www /run/cemu
 echo 'cemu stand-in' > /srv/www/index.html
-httpd -f -p "${CEMU_PORT:-7443}" -h /srv/www &
+python3 -m http.server --directory /srv/www "${CEMU_PORT:-7443}" 2>/dev/null &
 sleep "${STANDIN_DELAY:-1}"
 touch /run/cemu/ready
 echo "ready"

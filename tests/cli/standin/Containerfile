@@ -1,9 +1,10 @@
 # Not a desktop: the smallest image that follows the contract in docs/design.md,
-# to test the command line on real engines.
-FROM docker.io/library/alpine:3.22
-RUN apk add --no-cache bash sudo shadow mesa-vulkan-ati mesa-va-gallium \
-      vulkan-tools libva-utils busybox-extras jq
+# to test the command line on real engines. BASE may be any image that already
+# has these programs.
+ARG BASE=docker.io/library/alpine:3.22
+FROM ${BASE}
+RUN ! command -v apk || apk add --no-cache bash sudo shadow mesa-vulkan-ati \
+      mesa-va-gallium vulkan-tools libva-utils python3 jq
 COPY entrypoint cemu-status cemu-url cemu-run /usr/local/bin/
-RUN chmod 755 /usr/local/bin/*
 EXPOSE 7443
 ENTRYPOINT ["entrypoint"]
