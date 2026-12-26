@@ -58,7 +58,7 @@ action = args[0]
 if action in os.environ.get("FAKE_FAIL", "").split(","):
     fail(os.environ.get("FAKE_MESSAGE", "Error: address already in use"))
 if action in ("info", "version"):
-    print("{}")
+    print(os.environ.get("FAKE_VERSION", "{}"))
 elif action == "--version":
     print(NAME, "version 1")
 elif action == "ps":
@@ -92,12 +92,15 @@ elif args[:2] == ["volume", "rm"]:
     del state["volumes"][args[2]]
     save()
 elif action == "create":
-    given = options(["--name", "--label", "--env"])
+    given = options(["--name", "--label", "--env", "--mount"])
+    mounts = [dict(p.partition("=")[::2] for p in m.split(",")) for m in given.get("--mount", [])]
     name = given["--name"][0]
     ident = f"{NAME}{len(state['containers']):060d}"
     state["containers"][name] = {
         "Id": ident, "Name": ("/" if NAME == "docker" else "") + name, "Created": "2026-01-01",
         "State": {"Status": "created", "ExitCode": 0},
+        "Mounts": [{"Type": m["type"], "Name": m["source"], "Destination": m["target"]}
+                   for m in mounts if m["type"] == "volume"],
         "HostConfig": {"RestartPolicy": {"Name": "no"}},
         "Config": {"Labels": labels(given["--label"]), "Env": given.get("--env", []),
                    "Image": args[-1]}}

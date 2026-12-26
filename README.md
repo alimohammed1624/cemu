@@ -28,7 +28,8 @@ a container and show it in your browser. cemu leaves the virtual machine out:
 
 ## Try it
 
-You need Linux, Python 3.10, and Podman or Docker.
+You need Linux, Python 3.10, and Podman or Docker 28. Older versions of Docker can show
+the desktop to other computers in your network, even when told not to.
 
 ```sh
 git clone https://github.com/alimohammed1624/cemu && cd cemu

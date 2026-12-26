@@ -5,15 +5,14 @@ import glob
 import io
 import json
 import os
-import shutil
 import signal
-import subprocess
 import sys
 import tarfile
 
 from . import (DEFAULT_DISTRO, LABEL, LOCAL_IMAGE, REGISTRY, VERSION, CemuError, autostart,
                completion, doctor, gpucheck)
 from . import plan as planning
+from .browser import open_browser
 from .engine import PORT_HINT, engine_error, pick
 from .gpu import Host
 from .machine import every, find, none_yet, say
@@ -207,6 +206,8 @@ def cmd_create(args):
     if labels is not None and labels.get(LABEL) != "home":
         raise CemuError(f"{engine.name} has a volume {volume} that is not cemu's",
                         "give the machine another name")
+    if planning.is_local(listen) and not args.tailscale:
+        engine.check_loopback()
     if not planning.is_local(listen):
         say(f"Warning: {listen} lets other computers reach this desktop over plain HTTP, "
             "protected only by a short access code. Use it only on a network you trust. "
@@ -268,18 +269,6 @@ def show_address(machine, browser):
         browser = sys.stdout.isatty()
     if browser and not open_browser(url):
         say("Open this address in a browser.")
-
-
-def open_browser(url):
-    opener = shutil.which("xdg-open")
-    if not opener or not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
-        return False
-    try:
-        subprocess.Popen([opener, url], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                         stderr=subprocess.DEVNULL, start_new_session=True)
-    except OSError:
-        return False
-    return True
 
 
 # -- looking -----------------------------------------------------------------------
@@ -394,8 +383,9 @@ def cmd_restart(args):
 
 def cmd_remove(args):
     machine = find(args.name, args.engine, certain=True)
-    engine, volume = machine.engine, machine.plan.volume
-    has_volume = (engine.volume_labels(volume) or {}).get(LABEL) == "home"
+    # The volume that is really mounted there, whatever the labels say.
+    engine, volume = machine.engine, machine.home_volume
+    has_volume = bool(volume) and (engine.volume_labels(volume) or {}).get(LABEL) == "home"
     say(f"This removes, from {engine.name}:")
     say(f"  the machine {machine.name} (container {machine.container}, {machine.state}), "
         "with everything installed in it")

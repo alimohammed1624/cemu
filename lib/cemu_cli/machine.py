@@ -36,6 +36,8 @@ class Machine:
         self.state = (data.get("State") or {}).get("Status", "unknown")
         self.exit_code = (data.get("State") or {}).get("ExitCode")
         self.created = data.get("Created", "")
+        self.home_volume = next((m.get("Name") for m in data.get("Mounts") or []
+                                 if m.get("Type") == "volume" and m.get("Destination") == "/home"), None)
         policy = ((data.get("HostConfig") or {}).get("RestartPolicy") or {}).get("Name", "")
         self.restart_policy = policy
 

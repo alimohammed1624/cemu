@@ -68,6 +68,16 @@ class Engine:
             return last_line(done.stderr) or "does not answer"
         return None
 
+    def check_loopback(self):
+        """Refuse a Docker that shows ports of 127.0.0.1 to the local network."""
+        if self.name != "docker":
+            return
+        version = self.run("version", "--format", "{{.Server.Version}}").stdout.strip()
+        major = version.split(".")[0]
+        if major.isdigit() and int(major) < 28:
+            raise CemuError(f"Docker {version} can show this desktop to other computers in your "
+                            "network, even on 127.0.0.1", "update to Docker 28, or use --engine podman")
+
     # -- our machines ------------------------------------------------------
 
     def machines(self, timeout=90):

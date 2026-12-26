@@ -186,6 +186,19 @@ class CommandTest(CliCase):
         self.ok("remove", "work", "--yes", "--volumes")
         self.assertIn("cemu-work-home", self.state()["volumes"])
 
+    def test_remove_deletes_only_the_mounted_volume(self):
+        self.create()
+        self.change(lambda s: s["containers"]["cemu-work"].update({"Mounts": []}))
+        self.ok("remove", "work", "--yes", "--volumes")
+        self.assertIn("cemu-work-home", self.state()["volumes"])
+
+    def test_old_docker_is_refused_on_loopback(self):
+        with mock.patch.dict(os.environ, {"FAKE_VERSION": "27.5.1"}):
+            code, _, err = self.cemu("create", "old", "--engine", "docker")
+        self.assertNotEqual(code, 0)
+        self.assertIn("Docker 28", err)
+        self.assertEqual(self.calls("create"), [])
+
     def test_remove_requires_a_name(self):
         self.create()
         self.assertEqual(self.cemu("remove", "--yes")[0], 2)
