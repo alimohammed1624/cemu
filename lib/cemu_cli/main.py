@@ -209,7 +209,8 @@ def cmd_create(args):
                         "give the machine another name")
     if not planning.is_local(listen):
         say(f"Warning: {listen} lets other computers reach this desktop over plain HTTP, "
-            "protected only by its access code. Use it only on a network you trust.")
+            "protected only by a short access code. Use it only on a network you trust. "
+            "Safer: --tailscale, or an SSH tunnel (see docs/networking.md).")
     key = read_key(args.tailscale_key_file) if args.tailscale else None
     Host().choose(args.gpu)
     image = get_image(engine, args)

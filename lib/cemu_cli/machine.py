@@ -61,7 +61,10 @@ class Machine:
             answer = json.loads(self.execute("cemu-status", "--json").stdout)
         except ValueError:
             return None
-        return answer if isinstance(answer, dict) else None
+        if not isinstance(answer, dict):
+            return None
+        answer["errors"] = [str(e) for e in answer.get("errors") or [] if str(e).strip()]
+        return answer
 
     def address(self):
         """The address to open on this computer, with its access code."""
@@ -125,7 +128,7 @@ class Machine:
                 return report
             # Without a key, Tailscale gives a link that somebody has to open.
             link = re.search(r"https://login\.tailscale\.com/\S+",
-                             " ".join(map(str, (report or {}).get("errors") or [])))
+                             " ".join((report or {}).get("errors", [])))
             if link and link[0] != told:
                 told = link[0]
                 end = time.monotonic() + max(seconds, 600)
@@ -136,7 +139,7 @@ class Machine:
                 raise CemuError(f"'{self.name}' stopped while starting: {self.last_log()}",
                                 f"see: cemu logs {self.name}")
             time.sleep(pause)
-        errors = "; ".join(map(str, (report or {}).get("errors") or []))
+        errors = "; ".join((report or {}).get("errors", []))
         raise CemuError(f"'{self.name}' was not ready after {seconds} seconds"
                         + (f": {errors}" if errors else ""), f"see: cemu logs {self.name}")
 
