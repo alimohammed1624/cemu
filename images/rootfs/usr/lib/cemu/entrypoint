@@ -77,8 +77,9 @@ CEMU_GROUPS=$groups
 problem=''
 unset_gpu() {
     export WLR_RENDERER=pixman LIBGL_ALWAYS_SOFTWARE=1 LIBVA_DRIVER_NAME=none
-    VK_DRIVER_FILES=$(compgen -G '/usr/share/vulkan/icd.d/lvp_icd*.json' | paste -sd:)
-    export VK_DRIVER_FILES
+    # Without a software Vulkan driver, a name that does not exist hides the others.
+    VK_DRIVER_FILES=$(compgen -G '/usr/share/vulkan/icd.d/lvp_icd*.json' | paste -sd:) || true
+    export VK_DRIVER_FILES=${VK_DRIVER_FILES:-/run/cemu/no-vulkan}
     CEMU_RENDER_NODE=''
 }
 CEMU_RENDER_NODE=''

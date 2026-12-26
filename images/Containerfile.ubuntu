@@ -1,21 +1,34 @@
-# cemu on Ubuntu 26.04 LTS, or on Debian 13 with
-#   --build-arg BASE=docker.io/library/debian:13
-# Build from the images/ folder:
+# cemu on Ubuntu 26.04 LTS. Build from the images/ folder:
 #   podman build -t cemu:ubuntu -f images/Containerfile.ubuntu images
-ARG BASE=docker.io/library/ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
-FROM docker.io/library/golang:1.27-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS tools
-COPY cmd /src
-RUN cd /src && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/cemu-relay ./relay \
-    && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/cemu-init ./init
-ADD --checksum=sha256:c5913f5e0ffe507759df6bdc318c6668b808dd798dd48ccdb085403c3b702eb7 https://pkgs.tailscale.com/stable/tailscale_1.106.6_amd64.tgz /tmp/tailscale.tgz
-RUN tar -xzf /tmp/tailscale.tgz -C /tmp && mkdir /out/bin && mv /tmp/tailscale_*/tailscale /tmp/tailscale_*/tailscaled /out/bin/
-ADD --checksum=sha256:b585bbd644601b1de4b0032b5c5040f60c0bc4d733576f57d358b385742bc1f4 https://github.com/LewisOrton/tailremote/releases/download/v2.5.0/tailremote_2.5.0_amd64.deb /pkg/tailremote_2.5.0_amd64.deb
-# Mozilla's own package, because Ubuntu's is a snap and snaps need systemd.
-ADD --checksum=sha256:3ecc63922b7795eb23fdc449ff9396f9114cb3cf186d6f5b53ad4cc3ebfbb11f https://packages.mozilla.org/apt/repo-signing-key.gpg /pkg/mozilla.asc
-RUN chmod 644 /pkg/*
+FROM docker.io/library/golang:1.27-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS downloads
+# Firefox comes from Mozilla, because Ubuntu's is a snap and snaps need systemd.
+# Downloads: pinned and checked. This step stays cached when only our code changes.
+RUN set -eu; mkdir -p /pkg /out/bin; \
+    fetch() { wget -q -O "$3" "$2"; echo "$1  $3" | sha256sum -c -; }; \
+    fetch c5913f5e0ffe507759df6bdc318c6668b808dd798dd48ccdb085403c3b702eb7 \
+        https://pkgs.tailscale.com/stable/tailscale_1.106.6_amd64.tgz /tmp/tailscale.tgz; \
+    fetch b585bbd644601b1de4b0032b5c5040f60c0bc4d733576f57d358b385742bc1f4 \
+        https://github.com/LewisOrton/tailremote/releases/download/v2.5.0/tailremote_2.5.0_amd64.deb /pkg/tailremote_2.5.0_amd64.deb; \
+    fetch 3ecc63922b7795eb23fdc449ff9396f9114cb3cf186d6f5b53ad4cc3ebfbb11f \
+        https://packages.mozilla.org/apt/repo-signing-key.gpg /pkg/mozilla.asc; \
+    tar -xzf /tmp/tailscale.tgz -C /tmp; mv /tmp/tailscale_*/tailscale /tmp/tailscale_*/tailscaled /out/bin/; \
+    rm -r /tmp/tailscale*; chmod 644 /pkg/*
 
-FROM ${BASE}
-RUN --mount=type=bind,from=tools,source=/pkg,target=/pkg \
+FROM docker.io/library/golang:1.27-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS tools
+# Licence texts of what is copied into the image here, and not by a package.
+RUN set -eu; mkdir -p /out/licenses; cp /usr/local/go/LICENSE /out/licenses/go.txt; \
+    fetch() { wget -q -O "$3" "$2"; echo "$1  $3" | sha256sum -c -; }; \
+    fetch a7ca6186a7963a0a60740f6047760eecd7a0234e8c38bd7e1e0bbcb324bda45b \
+        https://raw.githubusercontent.com/tailscale/tailscale/v1.106.6/LICENSE /out/licenses/tailscale.txt; \
+    fetch 0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0 \
+        https://raw.githubusercontent.com/LewisOrton/tailremote/v2.5.0/LICENSE /out/licenses/tailremote.txt
+COPY cmd /src
+RUN cd /src && go test ./... \
+    && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/cemu-relay ./relay \
+    && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/cemu-init ./init
+
+FROM docker.io/library/ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
+RUN --mount=type=bind,from=downloads,source=/pkg,target=/pkg \
     export DEBIAN_FRONTEND=noninteractive \
     && install -D -m 644 /pkg/mozilla.asc /etc/apt/keyrings/packages.mozilla.org.asc \
     && printf 'Package: *\nPin: origin packages.mozilla.org\nPin-Priority: 1000\n' >/etc/apt/preferences.d/mozilla \
@@ -38,7 +51,8 @@ RUN --mount=type=bind,from=tools,source=/pkg,target=/pkg \
     && { userdel -r ubuntu 2>/dev/null || true; } \
     && rm -rf /var/lib/apt/lists/* /var/cache/apt/* /var/log/*.log /var/log/apt /etc/machine-id \
     && touch /etc/machine-id
-COPY --from=tools /out/bin/ /usr/local/bin/
+COPY --from=downloads /out/bin/ /usr/local/bin/
+COPY --from=tools /out/licenses/ /usr/share/licenses/cemu/
 COPY --from=tools /out/cemu-init /out/cemu-relay /usr/lib/cemu/
 COPY rootfs/ /
 ENV CEMU_PORT=7443
