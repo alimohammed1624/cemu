@@ -69,13 +69,15 @@ What it relies on in the image, beyond the tables above:
   the path and access code.
 - **Tailscale.** The key is copied into the created container as
   `/etc/cemu/ts-authkey` (root, mode 600) through standard input, so it is in no
-  argument, environment variable or host file. The image should delete it after
-  the first login, and must not need it again. Without a key, `cemu-status`
-  carries Tailscale's login link in `errors`, and `cemu create` shows it.
+  argument, environment variable or host file. It stays there, readable only by
+  root in the machine, because the image reads it at each start. Without a key,
+  `cemu-status` carries Tailscale's login link in `errors`, and `cemu create`
+  shows it.
 - **The desktop user** is the one with the id `CEMU_UID`. `cemu run` and `cemu
   enter` go through `cemu-run`, which must keep standard input, the terminal and
   the exit code; the shell is the one in `/etc/passwd`.
-- **Building.** `cemu create --build --distro X` builds `images/Containerfile.X` with `images/` as the context, tagged `localhost/cemu:X`.
+- **Building.** `cemu create --build --distro X` builds `images/Containerfile.X`
+  with `images/` as the context, tagged `localhost/cemu:X`.
 - **The GPU check** uses `vulkaninfo` and, when present, `vainfo`.
 
 Autostart is a restart policy on Docker. On Podman it is a small systemd user
