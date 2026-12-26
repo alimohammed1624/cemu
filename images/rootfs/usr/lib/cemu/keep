@@ -1,7 +1,8 @@
 #!/bin/bash
-# keep COMMAND...: start a part of the desktop again if it stops, at most
-# ten times.
+# keep COMMAND...: start a part of the desktop again if it stops, at most ten
+# times, and only while its session lasts.
 for _ in {1..10}; do
     "$@"
     sleep 1
+    kill -0 "$CEMU_SESSION" 2>/dev/null || exit 0
 done

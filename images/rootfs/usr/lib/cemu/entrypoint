@@ -88,6 +88,11 @@ if [ "$GPU" != off ]; then
         for node in ${WLR_RENDER_DRM_DEVICE:-/dev/dri/renderD*}; do
             [ -c "$node" ] || continue
             if as_user test -r "$node" -a -w "$node"; then
+                # The compute device may need the host's groups when this one does not.
+                if [ $keep = 0 ] && [ -c /dev/kfd ] && ! as_user test -w /dev/kfd; then
+                    CEMU_KEEP_GROUPS=1
+                    as_user test -w /dev/kfd -a -w "$node" || CEMU_KEEP_GROUPS=0
+                fi
                 CEMU_RENDER_NODE=$node
                 break 2
             fi

@@ -3,7 +3,8 @@
 # draws in software, so that the user at least gets a desktop with a message.
 . /usr/lib/cemu/common
 wait_for 10 test -S "$XDG_RUNTIME_DIR/bus"
-rm -f "$XDG_RUNTIME_DIR"/wayland-* "$XDG_RUNTIME_DIR/cemu-session" "$XDG_RUNTIME_DIR/cemu-ready"
+rm -f "$XDG_RUNTIME_DIR"/wayland-* "$XDG_RUNTIME_DIR/cemu-session"
+export CEMU_SESSION=$$
 if [ -e "$XDG_RUNTIME_DIR/cemu-no-gpu" ]; then
     export WLR_RENDERER=pixman
     unset WLR_RENDER_DRM_DEVICE
@@ -14,4 +15,6 @@ if [ $code -ne 143 ] && [ ! -e "$XDG_RUNTIME_DIR/cemu-session" ] && [ -n "$CEMU_
     echo "cemu: the desktop did not start on $CEMU_RENDER_NODE; trying software" >&2
     touch "$XDG_RUNTIME_DIR/cemu-no-gpu"
 fi
+# Before cemu-init restarts TailRemote, which must not find the old session.
+rm -f "$XDG_RUNTIME_DIR/cemu-session" "$XDG_RUNTIME_DIR/cemu-ready"
 exit $code

@@ -10,5 +10,5 @@ output=$(wlr-randr --json | jq -r '.[0].name')
 wlr-randr --output "$output" --custom-mode "$RESOLUTION" || echo "cemu: could not set $RESOLUTION" >&2
 # TailRemote makes a random access code the first time and keeps it in /home.
 tailremote direct on --port 7444 >/dev/null || exit 1
-(wait_for 20 tailremote direct token && touch "$XDG_RUNTIME_DIR/cemu-ready") &
+( (wait_for 20 tailremote direct token && touch "$XDG_RUNTIME_DIR/cemu-ready") &)
 exec tailremote up --no-serve

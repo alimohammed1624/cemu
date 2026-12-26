@@ -218,6 +218,18 @@ func why(ws syscall.WaitStatus) string {
 	return "exit code " + strconv.Itoa(ws.ExitStatus())
 }
 
+// others names the processes that are left.
+func others() []string {
+	var out []string
+	files, _ := filepath.Glob("/proc/[0-9]*/comm")
+	for _, f := range files {
+		if b, err := os.ReadFile(f); err == nil && f != "/proc/1/comm" {
+			out = append(out, strings.TrimSpace(string(b)))
+		}
+	}
+	return out
+}
+
 func shutdown() {
 	say("shutting down")
 	_ = syscall.Kill(-1, syscall.SIGTERM)
@@ -231,6 +243,7 @@ func shutdown() {
 			time.Sleep(20 * time.Millisecond)
 		}
 	}
+	say("still running after %v: %s", grace, strings.Join(others(), ", "))
 	_ = syscall.Kill(-1, syscall.SIGKILL)
 	os.Exit(0)
 }
