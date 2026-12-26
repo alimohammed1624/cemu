@@ -30,15 +30,14 @@ def parse_vaapi(text):
 
 def inspect_machine(machine):
     """What the machine reports, and what its desktop user can really use."""
-    user = machine.user()[0]
     report = (machine.report() or {}).get("gpu") or {}
     if not isinstance(report, dict):
         report = {}
     result = {"machine": machine.name, "given": machine.plan.gpu,
               "devices": machine.plan.devices, "reported": report,
               "vulkan": None, "encoders": None, "hardware": False, "problem": None}
-    vulkan = machine.execute("vulkaninfo", "--summary", user=user, timeout=60)
-    if vulkan.returncode in (125, 126, 127):
+    vulkan = machine.execute("cemu-run", "vulkaninfo", "--summary", timeout=60)
+    if vulkan.returncode in (126, 127) or "not found" in vulkan.stderr and not vulkan.stdout:
         result["problem"] = "vulkaninfo is not installed in the machine"
     else:
         result["vulkan"] = parse_vulkan(vulkan.stdout)
@@ -51,7 +50,8 @@ def inspect_machine(machine):
     node = next((d for d in machine.plan.devices if "/renderD" in d), None) \
         or report.get("render_node")
     if node:
-        video = machine.execute("vainfo", "--display", "drm", "--device", node, user=user, timeout=60)
+        video = machine.execute("cemu-run", "vainfo", "--display", "drm", "--device", node,
+                                timeout=60)
         if video.returncode == 0:
             result["encoders"] = parse_vaapi(video.stdout)
     return result

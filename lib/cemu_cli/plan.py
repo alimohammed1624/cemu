@@ -68,6 +68,12 @@ class Plan:
         except (TypeError, ValueError, AttributeError):
             return None
 
+    def full_env(self):
+        """With the address on the host, which the machine cannot know by itself."""
+        if self.port is None:
+            return dict(self.env)
+        return {**self.env, "CEMU_PUBLISHED": f"{url_host(self.listen)}:{self.port}"}
+
     # -- command line ------------------------------------------------------
 
     def ports(self):
@@ -84,7 +90,7 @@ class Plan:
                 "--user", "0"]
         if self.engine == "podman" and self.rootless:
             args.append("--userns=keep-id:uid=1000,gid=1000")
-        for key, value in sorted(self.env.items()):
+        for key, value in sorted(self.full_env().items()):
             args += ["--env", f"{key}={value}"]
         for host, port, inside, protocol in self.ports():
             address = f"[{host}]" if ":" in host else host
@@ -124,7 +130,7 @@ class Plan:
                '    user: "0"']
         if self.engine == "podman" and self.rootless:
             out.append('    userns_mode: "keep-id:uid=1000,gid=1000"')
-        env = dict(self.env)
+        env = self.full_env()
         if "TS_AUTHKEY_FILE" in env:
             out.insert(2, "# Put the Tailscale key in the file ts-authkey next to this one (mode 600).")
         out.append("    environment:")
@@ -164,6 +170,13 @@ class Plan:
         return "\n".join(out) + "\n"
 
 
+def url_host(listen):
+    """Where this computer's own browser finds a listening address."""
+    if listen in ("0.0.0.0", "::"):
+        return "127.0.0.1" if listen == "0.0.0.0" else "[::1]"
+    return f"[{listen}]" if ":" in listen else listen
+
+
 def mount(**options):
     """--mount is read as CSV, so a folder's name may hold a comma or a colon."""
     text = io.StringIO()
@@ -187,8 +200,8 @@ def container_name(name):
 
 
 def check_resolution(text):
-    match = re.fullmatch(r"(\d{3,5})[xX](\d{3,5})", text)
-    if not match or not all(320 <= int(n) <= 16384 for n in match.groups()):
+    match = re.fullmatch(r"(\d{3,4})[xX](\d{3,4})", text)
+    if not match or not all(320 <= int(n) for n in match.groups()):
         raise CemuError(f"'{text}' is not a screen size", "write it like 1920x1080", 2)
     return f"{int(match[1])}x{int(match[2])}"
 

@@ -64,15 +64,17 @@ What it relies on in the image, beyond the tables above:
   number of the node's group. Rootless Podman gets `--group-add keep-groups`,
   which works only as long as nothing calls `setgroups`; the image must start
   the desktop with those groups kept.
-- **Addresses.** `cemu-url` may answer with the port inside the container. The
-  command line puts the host's address and port in its place, and keeps the
-  path and access code.
+- **Addresses.** `CEMU_PUBLISHED` (`127.0.0.1:7450`) tells the machine its address
+  on the host. The command line also corrects what `cemu-url` answers, and keeps
+  the path and access code.
 - **Tailscale.** The key is copied into the created container as
   `/etc/cemu/ts-authkey` (root, mode 600) through standard input, so it is in no
   argument, environment variable or host file. The image should delete it after
-  the first login, and must not need it again.
+  the first login, and must not need it again. Without a key, `cemu-status`
+  carries Tailscale's login link in `errors`, and `cemu create` shows it.
 - **The desktop user** is the one with the id `CEMU_UID`. `cemu run` and `cemu
-  enter` use its login shell and home from `/etc/passwd`.
+  enter` go through `cemu-run`, which must keep standard input, the terminal and
+  the exit code; the shell is the one in `/etc/passwd`.
 - **Building.** `cemu create --build --distro X` builds `images/X/Containerfile` (or
   `Dockerfile`) with `images/` as the context, tagged `localhost/cemu:X`.
 - **The GPU check** uses `vulkaninfo` and, when present, `vainfo`.

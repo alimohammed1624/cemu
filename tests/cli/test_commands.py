@@ -126,6 +126,15 @@ class CommandTest(CliCase):
             self.assertEqual((entry.mode, entry.uid), (0o600, 0))
             self.assertEqual(archive.extractfile(entry).read().decode(), key + "\n")
 
+    def test_tailscale_without_a_key_uses_a_link(self):
+        with mock.patch("sys.stdin", io.StringIO("")), \
+                mock.patch.dict(os.environ, FAKE_LINK="https://login.tailscale.com/a/123"):
+            code, _, err = self.cemu("create", "work", "--no-open", "--tailscale")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(err.count("https://login.tailscale.com/a/123"), 1)
+        self.assertNotIn("TS_AUTHKEY_FILE", json.dumps(self.calls("create")))
+        self.assertEqual(self.calls("cp"), [])
+
     # -- finding and removing
 
     def test_name_may_be_left_out(self):
@@ -218,7 +227,7 @@ class CommandTest(CliCase):
         self.ok("run", "work", "--", "printf", "%s", "a b; $(c)", "--json")
         call = self.calls("exec")[-1]
         self.assertEqual(call[-4:], ["printf", "%s", "a b; $(c)", "--json"])
-        self.assertEqual(call[call.index("--user") + 1], "cemu")
+        self.assertIn("cemu-run", call)
         self.assertNotIn("--tty", call)
 
     def test_run_without_hyphens_explains(self):

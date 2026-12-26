@@ -116,7 +116,7 @@ def get_image(engine, args):
 
 
 def read_key(path):
-    """A Tailscale key from a file or a prompt; it is never an argument."""
+    """A Tailscale key from a file or a prompt, never an argument; None for a link."""
     if path:
         try:
             with open(os.path.expanduser(path), encoding="ascii") as handle:
@@ -125,9 +125,11 @@ def read_key(path):
             raise CemuError(f"cannot read the key in {path}: {getattr(error, 'strerror', 'not text')}",
                             "give a file that holds only the key", 2) from None
     elif sys.stdin.isatty():
-        key = getpass.getpass("Tailscale auth key (not shown): ").strip()
+        key = getpass.getpass("Tailscale auth key (not shown; Enter to log in with a link): ").strip()
+        if not key:
+            return None
     else:
-        raise CemuError("a Tailscale key is needed", "use --tailscale-key-file FILE", 2)
+        return None
     if not key or any(c.isspace() for c in key):
         raise CemuError("that is not a Tailscale key",
                         "make one at https://login.tailscale.com/admin/settings/keys", 2)
@@ -149,7 +151,7 @@ def key_archive(key):
     return target.getvalue()
 
 
-def make_plan(args, engine, image, name, machines, host):
+def make_plan(args, engine, image, name, machines, host, key=None):
     listen = planning.check_listen(args.listen)
     env = {"RESOLUTION": planning.check_resolution(args.resolution),
            "AUDIO": "off" if args.no_audio else "on",
@@ -163,7 +165,9 @@ def make_plan(args, engine, image, name, machines, host):
         env["DESKTOP"] = planning.check_word(args.desktop, "desktop name")
     port = None
     if args.tailscale:
-        env |= {"TS_AUTHKEY_FILE": KEY_PATH, "TS_HOSTNAME": planning.container_name(name)}
+        env["TS_HOSTNAME"] = planning.container_name(name)
+        if key:
+            env["TS_AUTHKEY_FILE"] = KEY_PATH
     else:
         taken = {m.plan.port: m.name for m in machines if m.plan.port}
         port = planning.pick_port(listen, args.port, taken)
@@ -217,7 +221,7 @@ def cmd_create(args):
     key = read_key(args.tailscale_key_file) if args.tailscale else None
     Host().choose(args.gpu)
     image = get_image(engine, args)
-    plan = make_plan(args, engine, image, name, machines, Host())
+    plan = make_plan(args, engine, image, name, machines, Host(), key)
     if labels is None:
         engine.run("volume", "create", "--label", f"{LABEL}=home", volume)
     else:
@@ -453,8 +457,7 @@ def cmd_launch(args):
     machine = find(args.name, args.engine)
     machine.ensure_started()
     program = args.command[0]
-    if machine.execute("sh", "-c", 'command -v -- "$1"', "sh", program,
-                       user=machine.user()[0]).returncode:
+    if machine.execute("cemu-run", "sh", "-c", 'command -v -- "$1"', "sh", program).returncode:
         raise CemuError(f"'{machine.name}' has no program '{program}'",
                         f"install it inside: cemu enter {machine.name}", 127)
     machine.engine.run("exec", "--detach", machine.id, "cemu-run", *args.command)
@@ -578,7 +581,7 @@ def parser():
     sub.add_argument("--listen", default="127.0.0.1", metavar="ADDRESS",
                      help="address to listen on (default: this computer only)")
     sub.add_argument("--tailscale", action="store_true",
-                     help="put it on your tailnet instead; asks for a key")
+                     help="put it on your tailnet instead; with a key or a login link")
     sub.add_argument("--tailscale-key-file", metavar="FILE", help="read that key from a file")
     sub.add_argument("--no-audio", action="store_true", help="no sound")
     sub.add_argument("--open", action=argparse.BooleanOptionalAction, default=None,

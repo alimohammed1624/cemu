@@ -124,10 +124,19 @@ elif action == "logs":
 elif action == "exec":
     name, data = next((n, d) for n, d in state["containers"].items() if d["Id"] in args)
     command = args[args.index(data["Id"]) + 1:]
+    if command[0] == "cemu-run":
+        command = command[1:]
+        if command[0] == "env":
+            command = [c for c in command[1:] if "=" not in c[:12]]
     if command[0] == "cemu-status":
         if os.environ.get("FAKE_DIES"):
             data["State"]["Status"] = "exited"
             save()
+            sys.exit(1)
+        state["asked"] = state.get("asked", 0) + 1
+        save()
+        if os.environ.get("FAKE_LINK") and state["asked"] < 4:
+            print(json.dumps({"ready": False, "errors": ["open this: " + os.environ["FAKE_LINK"]]}))
             sys.exit(1)
         print(json.dumps({"ready": True, "url": "http://127.0.0.1:7443/", "desktop": "labwc",
                           "gpu": {"vendor": "amd", "name": "Fake", "render_node": "/dev/dri/renderD128"},

@@ -1,2 +1,3 @@
 #!/bin/bash
+cd "/home/${CEMU_USER:-cemu}" || exit 1
 exec sudo -u "${CEMU_USER:-cemu}" -H -- "$@"

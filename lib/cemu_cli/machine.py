@@ -1,5 +1,6 @@
 """One existing machine: find it, ask it things, act on it."""
 import json
+import os
 import queue
 import re
 import subprocess
@@ -10,7 +11,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 from . import LABEL, CemuError
 from .engine import available
-from .plan import PREFIX, Plan, clean_name, is_local
+from .plan import PREFIX, Plan, clean_name, url_host
 
 INSIDE_ENV = ("TERM", "COLORTERM")
 GRACE = 2       # seconds to wait for a second engine, once a machine is found
@@ -44,9 +45,9 @@ class Machine:
 
     # -- inside ------------------------------------------------------------
 
-    def execute(self, *command, user=None, timeout=30):
+    def execute(self, *command, timeout=30):
         """Run something quietly inside; never raises for its exit code."""
-        args = ["exec"] + (["--user", user] if user else []) + [self.id, *command]
+        args = ["exec", self.id, *command]
         try:
             return self.engine.run(*args, check=False, timeout=timeout)
         except CemuError:
@@ -75,16 +76,7 @@ class Machine:
         if self.plan.port is None:
             return url
         parts = urlsplit(url)
-        return urlunsplit(parts._replace(netloc=f"{self.host}:{self.plan.port}"))
-
-    @property
-    def host(self):
-        listen = self.plan.listen
-        if is_local(listen) and ":" not in listen or listen == "0.0.0.0":
-            return "127.0.0.1"
-        if listen == "::":
-            return "[::1]"
-        return f"[{listen}]" if ":" in listen else listen
+        return urlunsplit(parts._replace(netloc=f"{url_host(self.plan.listen)}:{self.plan.port}"))
 
     def user(self):
         """The desktop user's (name, home, shell), as the machine has it now."""
@@ -94,19 +86,18 @@ class Machine:
             raise CemuError(f"'{self.name}' has no desktop user yet", "wait a moment, then try again")
         return entry[0], entry[5], entry[6] or "/bin/sh"
 
-    def user_exec_args(self, command, terminal, stdin=True):
-        """`exec` arguments to run a command as the desktop user, in their home."""
-        name, home, shell = self.user()
-        args = ["exec"]
-        if stdin:
-            args.append("--interactive")
+    def user_exec_args(self, command, terminal):
+        """`exec` arguments to run a command as the desktop user, in their home.
+
+        cemu-run also brings the desktop's settings, so that a graphical program
+        started from this shell finds the screen, and the groups the GPU needs.
+        """
+        shell = self.user()[2]
+        settings = [f"SHELL={shell}"]
         if terminal:
-            args.append("--tty")
-        args += ["--user", name, "--workdir", home, "--env", f"HOME={home}",
-                 "--env", f"USER={name}", "--env", f"LOGNAME={name}", "--env", f"SHELL={shell}"]
-        for variable in INSIDE_ENV:
-            args += ["--env", variable] if terminal else []
-        return args + [self.id, *(command or [shell, "-l"])]
+            settings += [f"{name}={os.environ[name]}" for name in INSIDE_ENV if os.environ.get(name)]
+        return ["exec", "--interactive", *(["--tty"] if terminal else []), self.id,
+                "cemu-run", "env", *settings, *(command or [shell, "-l"])]
 
     # -- start and stop ----------------------------------------------------
 
@@ -127,11 +118,18 @@ class Machine:
     def wait(self, seconds=180, pause=0.5):
         """Wait until the desktop is ready; explain when it will not be."""
         end = time.monotonic() + seconds
-        report = None
+        report, told = None, None
         while time.monotonic() < end:
             report = self.report()
             if report and report.get("ready"):
                 return report
+            # Without a key, Tailscale gives a link that somebody has to open.
+            link = re.search(r"https://login\.tailscale\.com/\S+",
+                             " ".join(map(str, (report or {}).get("errors") or [])))
+            if link and link[0] != told:
+                told = link[0]
+                end = time.monotonic() + max(seconds, 600)
+                say(f"Open this link to add the machine to your tailnet: {told}")
             state = self.engine.run("container", "inspect", "--format",
                                     "{{.State.Status}}", self.id, check=False).stdout.strip()
             if state in ("exited", "dead", "stopped", ""):
@@ -150,7 +148,7 @@ class Machine:
 
     def summary(self):
         plan = self.plan
-        address = f"http://{self.host}:{plan.port}" if plan.port else None
+        address = f"http://{url_host(plan.listen)}:{plan.port}" if plan.port else None
         return {"name": self.name, "state": self.state, "engine": self.engine.name,
                 "container": self.container, "image": plan.image, "distro": plan.distro,
                 "address": address, "network": "tailscale" if plan.tailscale else "direct",
