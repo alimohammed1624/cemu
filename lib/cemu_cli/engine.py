@@ -6,6 +6,8 @@ import subprocess
 
 from . import LABEL, CemuError
 
+os.environ.setdefault("DOCKER_CLI_HINTS", "false")     # no adverts after `docker exec`
+
 
 class Engine:
     """One container engine."""
@@ -58,7 +60,7 @@ class Engine:
         else:
             question = ("version", "--format", "{{.Client.Version}}")
         try:
-            done = self.run(*question, check=False, timeout=30)
+            done = self.run(*question, check=False, timeout=60)
         except CemuError as error:
             return error.message
         # Docker's client answers `info` even when the server does not.
@@ -68,7 +70,7 @@ class Engine:
 
     # -- our machines ------------------------------------------------------
 
-    def machines(self, timeout=20):
+    def machines(self, timeout=90):
         """`inspect` data of the containers that carry our label."""
         ids = self.run("ps", "-aq", "--no-trunc", "--filter",
                        f"label={LABEL}=machine", timeout=timeout).stdout.split()

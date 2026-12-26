@@ -331,7 +331,8 @@ def details(machine, report=None):
         except CemuError:
             pass
     info["autostart"] = autostart.is_on(machine)
-    info["inside"] = report
+    # Its own address is left out: that has the port inside the container.
+    info["inside"] = {k: v for k, v in report.items() if k != "url"} if report else None
     return info
 
 

@@ -3,6 +3,7 @@ import json
 import re
 import subprocess
 import sys
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlsplit, urlunsplit
@@ -164,14 +165,20 @@ def every(engine=None):
     skipped.clear()
 
     def ask(candidate):
+        # A busy disk can hold an engine up for long, which is no reason to give up.
+        notice = threading.Timer(5, say, [f"Waiting for {candidate.name}..."])
+        notice.daemon = True
+        notice.start()
         try:
-            return [Machine(candidate, data) for data in candidate.machines(90 if engine else 20)]
+            return [Machine(candidate, data) for data in candidate.machines()]
         except CemuError as error:
             if engine:
                 raise
             skipped.append(candidate.name)
             say(f"cemu: skipping {candidate.name}: {error.message}")
             return []
+        finally:
+            notice.cancel()
 
     # Both at once, so that a slow engine does not add to the other's time.
     with ThreadPoolExecutor(2) as pool:
