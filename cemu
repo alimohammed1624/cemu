@@ -1,0 +1,16 @@
+#!/usr/bin/env python3
+"""cemu: Linux desktop machines in a browser tab."""
+import os
+import sys
+
+if sys.version_info < (3, 10):
+    sys.exit("cemu: Python 3.10 or newer is needed; this is Python %d.%d."
+             % sys.version_info[:2])
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "lib"))
+sys.dont_write_bytecode = True
+
+from cemu_cli.main import main  # noqa: E402
+
+if __name__ == "__main__":
+    sys.exit(main())
