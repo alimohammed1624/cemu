@@ -125,7 +125,7 @@ class Plan:
         q = lambda value: json.dumps(str(value), ensure_ascii=False).replace("$", "$$")  # noqa: E731
         out = [f"# The cemu machine '{self.name}' as a compose file, for {self.engine}.",
                f"# It uses the same home volume; remove the container {self.container} first.",
-               "services:", f"  {self.name}:", f"    image: {q(self.image)}",
+               "services:", f"  {q(self.name)}:", f"    image: {q(self.image)}",
                f"    container_name: {q(self.container)}", f"    hostname: {q(self.name)}",
                '    user: "0"']
         if self.engine == "podman" and self.rootless:

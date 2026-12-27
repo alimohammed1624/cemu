@@ -68,6 +68,12 @@ class PlanTest(unittest.TestCase):
                      'name: "cemu-work-home"', "cpus: 2", 'mem_limit: "4g"'):
             self.assertIn(part, text)
 
+    def test_compose_service_names_are_strings(self):
+        for name in ("123", "true", "null", "1e3"):
+            with self.subTest(name=name):
+                text = self.plan(name=name).compose()
+                self.assertIn(f'services:\n  "{name}":\n', text)
+
     def test_names(self):
         for good in ("a", "work", "my-desktop", "x86", "a" * 40):
             self.assertEqual(clean_name(good), good)
