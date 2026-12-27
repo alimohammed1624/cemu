@@ -4,6 +4,7 @@ import io
 import json
 import os
 import shutil
+import socket
 import sys
 import tempfile
 import unittest
@@ -16,6 +17,12 @@ sys.path.insert(0, os.path.join(ROOT, "lib"))
 
 from cemu_cli import main as cli  # noqa: E402
 from cemu_cli.gpu import Gpu, GpuArgs  # noqa: E402
+
+
+def free_port():
+    """A port number nothing on this computer uses now."""
+    with socket.create_server(("127.0.0.1", 0)) as server:
+        return str(server.getsockname()[1])
 
 
 class FakeHost:

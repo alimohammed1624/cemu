@@ -1,41 +1,42 @@
-# cemu without the cemu command. For Docker, or rootless Podman with
-# podman-compose.
+# A cemu machine without the cemu command. This file is all you need, plus
+# Docker 28 or newer, or rootless Podman with podman-compose.
 #
 #   docker compose up -d
-#   docker compose exec machine cemu-url      # the address to open
+#   docker compose exec machine cemu-url      # the address to open in your browser
 #
-# Docker: files in ./shared belong to user 1000. If your own id is different
-# (see `id -u`), set CEMU_UID and CEMU_GID to it.
-# Rootless Podman: also uncomment the three lines marked "podman".
-# No graphics card in this PC: remove the "devices" lines.
+# No graphics card in this PC? Remove the two "devices" lines.
 
 services:
   machine:
     image: ghcr.io/alimohammed1624/cemu:latest
-    # To build it yourself:
-    # build: { context: images, dockerfile: Containerfile.arch }
+    # When the image can't be downloaded, it is built here, which downloads about 500 MB.
+    # For Ubuntu, change both: cemu:ubuntu above and Containerfile.ubuntu below.
+    # (podman-compose can download Ubuntu, but always builds Arch.)
+    build:
+      context: https://github.com/alimohammed1624/cemu.git#main:images
+      dockerfile: Containerfile.arch
     hostname: cemu
     environment:
-      GPU: auto
       RESOLUTION: 1920x1080
+      CEMU_PUBLISHED: 127.0.0.1:${CEMU_PORT:-7443}
       CEMU_UID: ${CEMU_UID:-1000}
       CEMU_GID: ${CEMU_GID:-1000}
-    ports:
-      - 127.0.0.1:7443:7443/tcp
-      - 127.0.0.1:7443:7443/udp
+    ports: # only this PC can connect; TCP and UDP need the same number
+      - 127.0.0.1:${CEMU_PORT:-7443}:7443/tcp
+      - 127.0.0.1:${CEMU_PORT:-7443}:7443/udp
     devices:
       - /dev/dri:/dev/dri
-      # AMD compute (ROCm), when the PC has it:
-      # - /dev/kfd:/dev/kfd
-    # NVIDIA through CDI (untested):
-    # devices: [nvidia.com/gpu=all]
-    # userns_mode: "keep-id:uid=1000,gid=1000"  # podman
-    # user: "0"                                 # podman
-    # group_add: [keep-groups]                  # podman
-    shm_size: 1g
+    #  - /dev/kfd:/dev/kfd     # AMD compute (ROCm), untested
+    #  - nvidia.com/gpu=all    # NVIDIA through CDI, instead of /dev/dri; untested
     volumes:
       - home:/home
-      - ./shared:/shared
+    # A folder of yours, as ~/Shared. Create it first. Docker: if `id -u` isn't 1000,
+    # set CEMU_UID and CEMU_GID to your numbers. Podman: also uncomment "userns_mode"
+    # and "user".
+    #  - ./shared:/shared
+    # userns_mode: "keep-id:uid=1000,gid=1000"
+    # user: "0"
+    shm_size: 1g
     restart: unless-stopped
 
 volumes:

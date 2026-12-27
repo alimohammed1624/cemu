@@ -7,7 +7,7 @@ import time
 import unittest
 from unittest import mock
 
-from support import CliCase, cli
+from support import CliCase, cli, free_port
 from cemu_cli import LABEL
 
 
@@ -18,8 +18,9 @@ class CommandTest(CliCase):
     # -- create
 
     def test_create_prints_the_address_with_the_published_port(self):
-        out = self.create("--port", "7461")
-        self.assertEqual(out, "http://127.0.0.1:7461/#code=SECRET\n")
+        port = free_port()
+        out = self.create("--port", port)
+        self.assertEqual(out, f"http://127.0.0.1:{port}/#code=SECRET\n")
         create = self.calls("create")[0]
         self.assertEqual(create[0], "podman")
         self.assertIn("ghcr.io/alimohammed1624/cemu:arch", create)
@@ -81,7 +82,7 @@ class CommandTest(CliCase):
 
     def test_a_port_the_user_gave_is_not_replaced(self):
         with mock.patch.dict(os.environ, FAKE_START_FAILS_ONCE="1"):
-            self.assertEqual(self.cemu("create", "work", "--port", "7466")[0], 1)
+            self.assertEqual(self.cemu("create", "work", "--port", free_port())[0], 1)
         self.assertEqual(len(self.calls("create")), 1)
 
     def test_failed_start_keeps_an_older_home(self):

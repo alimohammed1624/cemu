@@ -32,10 +32,12 @@ You need Linux, Python 3.10, and Podman or Docker 28. Older versions of Docker c
 the desktop to other computers in your network, even when told not to.
 
 ```sh
-git clone https://github.com/alimohammed1624/cemu && cd cemu
-./install.sh          # links cemu into ~/.local/bin, no sudo
+curl -fsSL https://raw.githubusercontent.com/alimohammed1624/cemu/main/install.sh | sh
 cemu create           # makes a machine and opens its desktop
 ```
+
+The first line puts cemu into `~/.local`, without sudo. Run it again to update, or with
+`| sh -s -- --uninstall` to remove it.
 
 **Open it in Chrome, Chromium, Edge or a similar browser.** Firefox [can't show
 machines](docs/networking.md#udp-or-tcp) made with rootless Podman, only those made with
@@ -63,7 +65,17 @@ Your user in the machine has `sudo`, and the package manager works as usual.
 Programs you install stay until you remove the machine. `/home` is a volume and
 outlives it.
 
-**Without the `cemu` command**, use [compose.yaml](compose.yaml).
+## Or with a compose file
+
+[compose.yaml](compose.yaml) is all you need, without the `cemu` command. Change it as you like:
+
+```sh
+curl -fsSLO https://raw.githubusercontent.com/alimohammed1624/cemu/main/compose.yaml
+docker compose up -d
+docker compose exec machine cemu-url    # the address to open
+```
+
+It also works with `podman-compose`.
 
 ## The GPU
 
@@ -95,6 +107,8 @@ rights than your own user has. If you want a machine with its own kernel, use
 QEMU virtual machine.
 
 ## Develop
+
+In a clone, `./install.sh` links that clone instead of downloading a copy.
 
 | Path | What it is |
 | --- | --- |
